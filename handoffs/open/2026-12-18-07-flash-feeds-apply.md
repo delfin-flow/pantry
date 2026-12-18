@@ -15,7 +15,7 @@ backed up first, and revertible.
 
 ## Why this model
 
-Mechanical file writes + sudo boundary, fully specified in `docs/plan.md` §5 — flash.
+Mechanical file writes, fully specified in `docs/plan.md` §5 — flash. Headless: no sudo.
 
 ## Context gathered
 
@@ -36,8 +36,9 @@ Mechanical file writes + sudo boundary, fully specified in `docs/plan.md` §5 �
   revertible and safe changes are authorised. Back up to
   `/development/pantry/backups/2026-12-18-feeds/` (or `<stamp>/`), keep a manifest, print
   the revert command.
-- Root: writing `/etc` needs sudo. Use `sudo` explicitly at the write point only; audit
-  stays unprivileged. Never write the global keyring.
+- Root: writing `/etc` needs root in production. **This run does not invoke sudo** — the
+  write path is implemented and dry-run only; the live apply is the owner's manual step.
+  Never write the global keyring.
 - Machine: MX Linux 25.3; Docker already has its own apt source configured — a
   `pantry feeds apply docker` must not duplicate or break an existing working source (check
   first; if present unmanaged, report and stop rather than overwrite).
@@ -47,19 +48,20 @@ Mechanical file writes + sudo boundary, fully specified in `docs/plan.md` §5 �
 
 ## Handoff to flash
 
-**Headless run — sudo**: `sudo` on this machine requires a password (`sudo -n true`
-fails) and there is no interactive tty. Check `sudo -n true` first: if it fails, do the
-implementation, tests and `--dry-run` only, leave the live `/etc` apply undone and record
-that in `## Result` — never hang waiting for a password.
+**No sudo in this run.** The owner does not hand over sudo to a headless run. Implement the
+write path and its tests and verify with `--dry-run` only — do **not** run `sudo`, do not
+write `/etc`, do not run `apt-get update`. The live `pantry feeds apply` on the real machine
+is a later manual step the owner runs himself; record in `## Result` the exact command and
+backup/revert path for it.
 
 1. Implement `apply`/`remove` with a `--dry-run` (prints the two files' content and the
    commands) — dry-run first on the real machine, then the real apply after backups.
 2. Tests: fixture-based for the deb822 rendering and the remove-scope check (only the two
    files). `cargo test`, commit, push, release.
-3. Live run: backup → `pantry feeds apply microsoft-edge` → `apt-get update` →
-   `apt-cache policy` output recorded in the Result. For docker: report state, do not
-   duplicate.
-4. Leave the revert command in the Result and in the backup manifest.
+3. `--dry-run` on the real machine only (prints the two files' content and the commands
+   that *would* run). Do not apply anything; record the prepared dry-run output and the
+   manual apply command in the Result.
+4. Leave the revert command (the removal of the two files) in the Result.
 5. Tick roadmap story 07; `git mv` this note to `handoffs/done/` with `## Result`.
 
 ## Commit rule
