@@ -1,6 +1,6 @@
 # Make the signed channel live: CI metadata + signing key + first package (fastfetch)
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
@@ -76,3 +76,14 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-01-flash-ci-signed-channel done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+## Result
+
+Done. The signed channel is live:
+
+- **Package tree**: `maintainers.stav` (id `delfinflow`), `packages/fastfetch/package.stav` + `2.73.0.pin.stav` (written by `soar recipe resolve`), `interface/` (`soar recipe interface`), `stav.host`. `soar recipe check --strict` passes offline.
+- **Signing key**: Ed25519 minisign key generated in `/tmp`; public key committed as `keys/minisign.pub`; private key and password stored as GitHub Actions secrets `MINISIGN_KEY` / `MINISIGN_PASSWORD`; temp private key deleted.
+- **CI** `.github/workflows/metadata.yaml` runs on push to `main`, schedule and dispatch: `soar recipe check --strict` → per-arch matrix (`x86_64-linux`, `aarch64-linux`) `soar recipe index` → `soar json2db … -r pantry` → `zstd -19` → minisign sign → release assets to GitHub Release tag `metadata`. The `arm-smoke` job on `ubuntu-24.04-arm` downloads, SHA-256 checks and runs the fastfetch aarch64 artifact.
+- **Verification**: workflow run https://github.com/delfin-flow/pantry/actions/runs/50367923808 succeeded (all jobs green, including arm). In throwaway `/tmp` prefixes, `soar sync` verified the metadata signature, `soar install fastfetch` installed from the pantry repository, and `fastfetch --version` printed `fastfetch 2.73.0 (x86_64)` — tested with soar v0.14.2 (`config.toml`) and the nightly build (`soar.stav` per-arch `match self.arch`); prefixes removed.
+- **Release**: https://github.com/delfin-flow/pantry/releases/tag/metadata
+- Output lives in `/development/pantry` (`.github/workflows/metadata.yaml`, `packages/fastfetch/`, `keys/minisign.pub`, `maintainers.stav`, `interface/`, `stav.host`).
