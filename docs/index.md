@@ -4,8 +4,9 @@
 |---|---|
 | `plan.md` | **The design (final, closed form)** — three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. |
 | `bake-off.md` | **Why Soar** — the S0.75 bake-off: capability pass/fail, coverage of the tool list, the remaining pantry gaps, the runtime check that has since passed (2026-12-18). |
-| `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` semantics. |
+| `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` and `apply`/`remove` semantics. |
 | `feeds-audit-sample.txt` | Sample `pantry feeds audit` report from the x86_64 workstation (2026-12-18) — Docker present/key-matches, Microsoft Edge declared/absent, unmanaged sources. |
+| `feeds-apply-sample.txt` | Sample `pantry feeds apply`/`remove` dry-run output from the x86_64 workstation (2026-12-18) — Edge would write two scoped files, Docker unmanaged conflict refused. |
 | `status-sample.txt` | Sample `pantry status` report from the x86_64 workstation (2026-12-18) — Soar missing (shown as not installed), apt upgradable set, feeds stub. |
 
 ## Verification record

@@ -11,7 +11,8 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::pgp;
 
@@ -775,6 +776,481 @@ fn scan_sources(dir: &Path) -> Vec<SourceStanza> {
 }
 
 // ---------------------------------------------------------------------------
+// Write path: `apply` / `remove` (scoped, backed up, revertible)
+// ---------------------------------------------------------------------------
+
+fn valid_feed_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub(crate) fn managed_sources_path(sources_dir: &Path, id: &str) -> PathBuf {
+    sources_dir.join(format!("pantry-{id}.sources"))
+}
+
+pub(crate) fn managed_key_path(keyring_dir: &Path, id: &str) -> PathBuf {
+    keyring_dir.join(format!("pantry-{id}.asc"))
+}
+
+pub(crate) fn managed_paths(
+    sources_dir: &Path,
+    keyring_dir: &Path,
+    id: &str,
+) -> [PathBuf; 2] {
+    [
+        managed_sources_path(sources_dir, id),
+        managed_key_path(keyring_dir, id),
+    ]
+}
+
+/// Render the deb822 source file for a feed. `Signed-By` always points at the
+/// pantry-scoped key file written alongside it, never a global keyring.
+pub(crate) fn render_sources(feed: &FeedDef, key_path: &Path) -> String {
+    format!(
+        "Types: deb\nURIs: {}\nSuites: {}\nComponents: {}\nArchitectures: {}\nSigned-By: {}\n",
+        feed.uri,
+        feed.suites.join(" "),
+        feed.components.join(" "),
+        feed.archs.join(" "),
+        key_path.display()
+    )
+}
+
+fn key_file_content(key: &str) -> String {
+    if key.ends_with('\n') {
+        key.to_string()
+    } else {
+        format!("{key}\n")
+    }
+}
+
+/// Existing sources whose URI matches a declared feed but whose file is not
+/// `pantry-<id>.sources` (e.g. Docker's vendor-configured `docker.sources`).
+pub(crate) fn unmanaged_conflicts(
+    feed: &FeedDef,
+    sources_dir: &Path,
+    sources_list: &Path,
+) -> Vec<SourceStanza> {
+    let mut stanzas = scan_sources(sources_dir);
+    if let Ok(content) = fs::read_to_string(sources_list) {
+        stanzas.extend(parse_one_line(&content, &sources_list.display().to_string()));
+    }
+    let pantry_name = format!("pantry-{}.sources", feed.id);
+    let feed_uri = normalize_uri(&feed.uri);
+    stanzas
+        .into_iter()
+        .filter(|stanza| {
+            let same_uri = stanza
+                .uris
+                .iter()
+                .any(|uri| normalize_uri(uri) == feed_uri);
+            let managed_name = Path::new(&stanza.file)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name == pantry_name)
+                .unwrap_or(false);
+            same_uri && !managed_name
+        })
+        .collect()
+}
+
+fn backup_root() -> PathBuf {
+    if let Ok(dir) = std::env::var("PANTRY_BACKUP_DIR") {
+        if !dir.trim().is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    PathBuf::from(format!("/var/backups/pantry/feeds-{stamp}"))
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Backups {
+    pub root: Option<PathBuf>,
+    pub entries: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Backups {
+    fn empty() -> Self {
+        Self::default()
+    }
+}
+
+/// Copy any existing target files into `root` (mirroring their absolute path)
+/// and write a `MANIFEST.txt`. Returns an empty record when nothing existed.
+fn backup_files(paths: &[PathBuf], root: &Path) -> Result<Backups, String> {
+    let mut entries = Vec::new();
+    for original in paths {
+        if !original.exists() {
+            continue;
+        }
+        let relative = original.strip_prefix("/").unwrap_or(original.as_path());
+        let destination = root.join(relative);
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|err| format!("cannot create backup dir {}: {err}", parent.display()))?;
+        }
+        fs::copy(original, &destination).map_err(|err| {
+            format!(
+                "cannot back up {} to {}: {err}",
+                original.display(),
+                destination.display()
+            )
+        })?;
+        entries.push((original.clone(), destination));
+    }
+    if entries.is_empty() {
+        return Ok(Backups::empty());
+    }
+    let mut manifest = String::from("# pantry feeds backup manifest\n# original\tbackup\n");
+    for (original, destination) in &entries {
+        manifest.push_str(&format!(
+            "{}\t{}\n",
+            original.display(),
+            destination.display()
+        ));
+    }
+    let manifest_path = root.join("MANIFEST.txt");
+    fs::write(&manifest_path, manifest)
+        .map_err(|err| format!("cannot write {}: {err}", manifest_path.display()))?;
+    Ok(Backups {
+        root: Some(root.to_path_buf()),
+        entries,
+    })
+}
+
+fn write_managed(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
+    }
+    fs::write(path, content).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::PermissionDenied {
+            format!(
+                "cannot write {}: permission denied (pantry feeds apply needs root; run it with sudo)",
+                path.display()
+            )
+        } else {
+            format!("cannot write {}: {err}", path.display())
+        }
+    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o644));
+    }
+    Ok(())
+}
+
+fn revert_apply_command(paths: &[PathBuf], backups: &Backups) -> String {
+    let mut parts = Vec::new();
+    for path in paths {
+        if let Some((_, saved)) = backups
+            .entries
+            .iter()
+            .find(|(original, _)| original == path)
+        {
+            let parent = path
+                .parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "/".into());
+            parts.push(format!(
+                "sudo mkdir -p {parent} && sudo cp {} {}",
+                saved.display(),
+                path.display()
+            ));
+        } else {
+            parts.push(format!("sudo rm -f {}", path.display()));
+        }
+    }
+    parts.join("; ")
+}
+
+fn revert_remove_command(backups: &Backups) -> String {
+    if backups.entries.is_empty() {
+        return "nothing to restore".into();
+    }
+    backups
+        .entries
+        .iter()
+        .map(|(original, saved)| {
+            let parent = original
+                .parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "/".into());
+            format!(
+                "sudo mkdir -p {parent} && sudo cp {} {}",
+                saved.display(),
+                original.display()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// `pantry feeds apply <id> [--dry-run] [--allow-paid]`.
+/// Writes the two scoped files, then runs `apt-get update` (result reported,
+/// failures never hidden). `--dry-run` prints contents and commands only.
+pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
+    let feeds = match load_definitions() {
+        Ok(feeds) => feeds,
+        Err(err) => {
+            eprintln!("pantry feeds apply: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(feed) = feeds.iter().find(|feed| feed.id == id) else {
+        let known = feeds
+            .iter()
+            .map(|feed| feed.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        eprintln!("pantry feeds apply: unknown feed '{id}' (known: {known})");
+        return ExitCode::from(1);
+    };
+    if feed.paid && !allow_paid {
+        eprintln!(
+            "pantry feeds apply: '{}' is paid/licence-gated; pass --allow-paid to enable it explicitly",
+            feed.id
+        );
+        return ExitCode::from(1);
+    }
+
+    let sources_dir = Path::new(APT_SOURCES_DIR);
+    let keyring_dir = Path::new(PANTRY_KEYRING_DIR);
+    let conflicts = unmanaged_conflicts(feed, sources_dir, Path::new(APT_SOURCES_LIST));
+    if !conflicts.is_empty() {
+        eprintln!(
+            "pantry feeds apply: refusing to write for '{}' — an existing unmanaged source already configures this feed:",
+            feed.id
+        );
+        for conflict in &conflicts {
+            eprintln!(
+                "  {} — {}",
+                conflict.file,
+                join_unique(&conflict.uris)
+            );
+        }
+        eprintln!(
+            "  pantry will not duplicate or overwrite an unmanaged source; remove/disable it yourself first."
+        );
+        return ExitCode::from(1);
+    }
+
+    let sources_path = managed_sources_path(sources_dir, &feed.id);
+    let key_path = managed_key_path(keyring_dir, &feed.id);
+    let sources_content = render_sources(feed, &key_path);
+    let key_content = key_file_content(&feed.key);
+
+    if dry_run {
+        println!(
+            "pantry feeds apply {} (dry-run) — nothing written, apt-get update not run",
+            feed.id
+        );
+        if feed.paid {
+            println!("  paid feed: explicitly allowed via --allow-paid");
+        }
+        println!("\n→ {} (would write):\n---", sources_path.display());
+        print!("{sources_content}");
+        println!("---\n→ {} (would write):\n---", key_path.display());
+        print!("{key_content}");
+        if !key_content.ends_with('\n') {
+            println!();
+        }
+        println!("---");
+        println!("would run: apt-get update");
+        println!(
+            "revert (after a live apply): sudo rm -f {} {}",
+            sources_path.display(),
+            key_path.display()
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    let root = backup_root();
+    let paths = [sources_path.clone(), key_path.clone()];
+    let backups = match backup_files(&paths, &root) {
+        Ok(backups) => backups,
+        Err(err) => {
+            eprintln!("pantry feeds apply: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    if let Err(err) = write_managed(&key_path, &key_content) {
+        eprintln!("pantry feeds apply: {err}");
+        return ExitCode::from(1);
+    }
+    if let Err(err) = write_managed(&sources_path, &sources_content) {
+        eprintln!("pantry feeds apply: {err}");
+        return ExitCode::from(1);
+    }
+
+    println!("pantry feeds apply {} — wrote:", feed.id);
+    println!("  {}", sources_path.display());
+    println!("  {}", key_path.display());
+    if let Some(root) = &backups.root {
+        println!("  backup manifest: {}/MANIFEST.txt", root.display());
+    }
+    println!("revert: {}", revert_apply_command(&paths, &backups));
+    println!("\nrunning: apt-get update");
+
+    match Command::new("apt-get").arg("update").output() {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            if !stdout.is_empty() {
+                print!("{stdout}");
+            }
+            if !stderr.is_empty() {
+                eprint!("{stderr}");
+            }
+            if output.status.success() {
+                println!("apt-get update: ok");
+                ExitCode::SUCCESS
+            } else {
+                eprintln!(
+                    "apt-get update: FAILED ({}) — the feed files were left in place; see output above",
+                    output.status
+                );
+                eprintln!(
+                    "note: if the vendor rotated its signing key before feeds/{}.toml was reviewed, the new fingerprint is not declared yet and apt fails closed (dual-key rotation window).",
+                    feed.id
+                );
+                ExitCode::from(1)
+            }
+        }
+        Err(err) => {
+            eprintln!("apt-get update: could not run: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct RemoveOutcome {
+    pub targets: Vec<PathBuf>,
+    pub existed: Vec<PathBuf>,
+    pub removed: Vec<PathBuf>,
+    pub backups: Backups,
+}
+
+/// Delete only `pantry-<id>.sources` and `pantry-<id>.asc` under the given
+/// directories (backing up any that exist first). Never touches other files.
+pub(crate) fn remove_managed(
+    sources_dir: &Path,
+    keyring_dir: &Path,
+    id: &str,
+    dry_run: bool,
+    backup_root: &Path,
+) -> Result<RemoveOutcome, String> {
+    let targets = managed_paths(sources_dir, keyring_dir, id).to_vec();
+    let existed: Vec<PathBuf> = targets
+        .iter()
+        .filter(|path| path.exists())
+        .cloned()
+        .collect();
+    if dry_run || existed.is_empty() {
+        return Ok(RemoveOutcome {
+            targets,
+            existed,
+            removed: Vec::new(),
+            backups: Backups::empty(),
+        });
+    }
+    let backups = backup_files(&existed, backup_root)?;
+    let mut removed = Vec::new();
+    for path in &existed {
+        fs::remove_file(path).map_err(|err| {
+            format!(
+                "cannot remove {}: {err} (backup kept at {})",
+                path.display(),
+                backups
+                    .root
+                    .as_ref()
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_default()
+            )
+        })?;
+        removed.push(path.clone());
+    }
+    Ok(RemoveOutcome {
+        targets,
+        existed,
+        removed,
+        backups,
+    })
+}
+
+/// `pantry feeds remove <id> [--dry-run]`.
+/// Deletes only the two pantry-owned files; dpkg packages stay installed.
+pub fn remove(id: &str, dry_run: bool) -> ExitCode {
+    if !valid_feed_id(id) {
+        eprintln!("pantry feeds remove: invalid feed id '{id}'");
+        return ExitCode::from(2);
+    }
+    let sources_dir = Path::new(APT_SOURCES_DIR);
+    let keyring_dir = Path::new(PANTRY_KEYRING_DIR);
+    let root = backup_root();
+    let outcome = match remove_managed(sources_dir, keyring_dir, id, dry_run, &root) {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            eprintln!("pantry feeds remove: {err}");
+            return ExitCode::from(1);
+        }
+    };
+
+    if dry_run {
+        println!("pantry feeds remove {id} (dry-run) — nothing deleted");
+        for path in &outcome.targets {
+            if outcome.existed.contains(path) {
+                println!("  would delete {}", path.display());
+            } else {
+                println!("  absent (would skip) {}", path.display());
+            }
+        }
+        println!(
+            "would run: rm -f {}",
+            outcome
+                .targets
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        println!(
+            "note: dpkg packages installed from this feed are not uninstalled; they stay and simply stop receiving updates."
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    if outcome.existed.is_empty() {
+        println!(
+            "pantry feeds remove {id}: nothing to remove ({} and {} are absent)",
+            outcome.targets[0].display(),
+            outcome.targets[1].display()
+        );
+    } else {
+        println!("pantry feeds remove {id} — removed:");
+        for path in &outcome.removed {
+            println!("  {}", path.display());
+        }
+        if let Some(root) = &outcome.backups.root {
+            println!("  backup manifest: {}/MANIFEST.txt", root.display());
+        }
+        println!("revert: {}", revert_remove_command(&outcome.backups));
+    }
+    println!(
+        "note: dpkg packages installed from this feed were NOT uninstalled; they remain installed and simply stop receiving updates."
+    );
+    ExitCode::SUCCESS
+}
+
+// ---------------------------------------------------------------------------
 // Audit report
 // ---------------------------------------------------------------------------
 
@@ -1194,5 +1670,133 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
         }];
         let report = build_report(&[feed], &stanzas, &|_| None);
         assert!(report.contains("demo — declared / present / key-absent / disabled (paid — gated)"));
+    }
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!(
+            "pantry-test-{label}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        base
+    }
+
+    #[test]
+    fn renders_deb822_fixture_with_scoped_signed_by() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let key_path = Path::new("/etc/apt/keyrings/pantry-demo.asc");
+        assert_eq!(
+            render_sources(&feed, key_path),
+            "Types: deb\n\
+URIs: https://example.test/repo\n\
+Suites: stable\n\
+Components: main\n\
+Architectures: amd64 arm64\n\
+Signed-By: /etc/apt/keyrings/pantry-demo.asc\n"
+        );
+        assert_eq!(
+            key_file_content(&feed.key),
+            format!("{SYNTHETIC_KEY}")
+        );
+        assert!(key_file_content("abc").ends_with('\n'));
+    }
+
+    #[test]
+    fn detects_unmanaged_source_conflict_but_allows_managed_file() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let base = temp_dir("conflicts");
+        let sources_dir = base.join("sources.list.d");
+        fs::create_dir_all(&sources_dir).unwrap();
+        let sources_list = base.join("sources.list");
+
+        fs::write(
+            sources_dir.join("pantry-demo.sources"),
+            "Types: deb\nURIs: https://example.test/repo\nSuites: stable\nComponents: main\n",
+        )
+        .unwrap();
+        fs::write(
+            sources_dir.join("other.sources"),
+            "Types: deb\nURIs: https://other.test/repo\nSuites: stable\nComponents: main\n",
+        )
+        .unwrap();
+        assert!(unmanaged_conflicts(&feed, &sources_dir, &sources_list).is_empty());
+
+        fs::write(
+            sources_dir.join("vendor.sources"),
+            "Types: deb\nURIs: https://example.test/repo/\nSuites: stable\nComponents: main\n",
+        )
+        .unwrap();
+        let conflicts = unmanaged_conflicts(&feed, &sources_dir, &sources_list);
+        assert_eq!(conflicts.len(), 1);
+        assert!(conflicts[0].file.ends_with("vendor.sources"));
+
+        fs::remove_file(sources_dir.join("vendor.sources")).unwrap();
+        fs::write(
+            &sources_list,
+            "deb [signed-by=/usr/share/keyrings/x.gpg] https://example.test/repo stable main\n",
+        )
+        .unwrap();
+        let conflicts = unmanaged_conflicts(&feed, &sources_dir, &sources_list);
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].file, sources_list.display().to_string());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn remove_scope_deletes_only_the_two_managed_files() {
+        let base = temp_dir("remove-scope");
+        let sources_dir = base.join("sources.list.d");
+        let keyring_dir = base.join("keyrings");
+        let backup_root = base.join("backup");
+        fs::create_dir_all(&sources_dir).unwrap();
+        fs::create_dir_all(&keyring_dir).unwrap();
+
+        let managed_sources = managed_sources_path(&sources_dir, "demo");
+        let managed_key = managed_key_path(&keyring_dir, "demo");
+        let untouched = [
+            sources_dir.join("other.sources"),
+            sources_dir.join("pantry-demo-extra.sources"),
+            sources_dir.join("pantry-demo.list"),
+            keyring_dir.join("demo.asc"),
+            keyring_dir.join("pantry-demo.asc.bak"),
+        ];
+        fs::write(&managed_sources, "managed sources").unwrap();
+        fs::write(&managed_key, "managed key").unwrap();
+        for path in &untouched {
+            fs::write(path, "keep me").unwrap();
+        }
+
+        // Dry-run reports the two targets and leaves everything in place.
+        let dry = remove_managed(&sources_dir, &keyring_dir, "demo", true, &backup_root).unwrap();
+        assert_eq!(dry.targets, vec![managed_sources.clone(), managed_key.clone()]);
+        assert_eq!(dry.existed.len(), 2);
+        assert!(dry.removed.is_empty());
+        assert!(managed_sources.exists() && managed_key.exists());
+        assert!(!backup_root.exists());
+
+        let outcome = remove_managed(&sources_dir, &keyring_dir, "demo", false, &backup_root).unwrap();
+        assert_eq!(outcome.removed, vec![managed_sources.clone(), managed_key.clone()]);
+        assert!(!managed_sources.exists());
+        assert!(!managed_key.exists());
+        for path in &untouched {
+            assert!(path.exists(), "remove must not touch {}", path.display());
+            assert_eq!(fs::read_to_string(path).unwrap(), "keep me");
+        }
+
+        // Existing files were backed up with a manifest and are restorable.
+        let manifest = fs::read_to_string(backup_root.join("MANIFEST.txt")).unwrap();
+        assert!(manifest.contains(&managed_sources.display().to_string()));
+        assert!(manifest.contains(&managed_key.display().to_string()));
+        assert_eq!(outcome.backups.entries.len(), 2);
+        for (original, saved) in &outcome.backups.entries {
+            let expected = if original == &managed_sources {
+                "managed sources"
+            } else {
+                "managed key"
+            };
+            assert_eq!(fs::read_to_string(saved).unwrap(), expected);
+        }
+        let _ = fs::remove_dir_all(&base);
     }
 }

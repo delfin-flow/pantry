@@ -62,3 +62,34 @@ After the declared feeds, every present source with no matching definition is li
 
 Sample report from the workstation: `docs/feeds-audit-sample.txt` (Docker is present and
 matches; Microsoft Edge is declared/absent; 11 other sources are unmanaged).
+
+
+## `pantry feeds apply` / `pantry feeds remove` (write path)
+
+`apply <id> [--dry-run] [--allow-paid]`:
+
+- Refuses an existing **unmanaged** source whose URI matches the feed (for example the
+  workstation's vendor-configured `/etc/apt/sources.list.d/docker.sources`) — it reports
+  the file and stops rather than duplicating or overwriting it. Only
+  `pantry-<id>.sources` is considered pantry-managed for that id.
+- Paid/licence-gated feeds (`paid = true`) require `--allow-paid`; they are never enabled
+  by default.
+- Writes exactly two files: `/etc/apt/sources.list.d/pantry-<id>.sources` (deb822 `Types`,
+  `URIs`, `Suites`, `Components`, `Architectures`, `Signed-By`) and
+  `/etc/apt/keyrings/pantry-<id>.asc` (the committed vendor key). `Signed-By` points at
+  the scoped key file only — never the global keyring.
+- Existing target files are copied to a backup directory with a `MANIFEST.txt` before being
+  overwritten (`PANTRY_BACKUP_DIR` overrides the default
+  `/var/backups/pantry/feeds-<epoch>`), and the revert command is printed.
+- Runs `apt-get update` and reports its full output/exit status. On failure the feed files
+  are left in place and pantry notes the dual-key rotation window: a vendor key rotation
+  fails closed until the new fingerprint is reviewed in `feeds/<id>.toml`.
+
+`remove <id> [--dry-run]`: deletes **only** `pantry-<id>.sources` and `pantry-<id>.asc`
+(backing up existing files first, with a manifest and restore command). Other files such as
+`docker.sources` or lookalikes stay untouched. It never claims to uninstall dpkg packages —
+installed packages remain and simply stop receiving updates.
+
+`--dry-run` prints the file contents/paths and the commands that would run; it writes
+nothing and never invokes `apt-get`. Sample workstation output:
+`docs/feeds-apply-sample.txt`.

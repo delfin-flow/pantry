@@ -11,7 +11,11 @@ pantry — reporter and thin dispatcher over Soar, apt and pantry feeds
 
 Usage:
   pantry status                    Read-only report for all three channels
-  pantry feeds <audit|apply|remove> Manage third-party apt sources (stories 06-07)
+  pantry feeds audit               Read-only report of declared/present apt feeds
+  pantry feeds apply <id> [--dry-run] [--allow-paid]
+                                   Write the scoped .sources + key, run apt-get update
+  pantry feeds remove <id> [--dry-run]
+                                   Delete only pantry's two files (packages stay)
   pantry upgrade                   Delegate updates to Soar and apt (story 08)
   pantry --version                 Print version
   pantry --help                    Print this help
@@ -79,16 +83,52 @@ fn feeds_command(args: &[String]) -> ExitCode {
             }
             feeds::audit()
         }
-        "apply" | "remove" => {
-            eprintln!("pantry feeds {action}: not implemented yet (story 07)");
-            ExitCode::from(1)
-        }
+        "apply" => match parse_feed_action_args(&args[1..], true) {
+            Ok((id, dry_run, allow_paid)) => feeds::apply(&id, dry_run, allow_paid),
+            Err(message) => {
+                eprintln!("pantry feeds apply: {message}");
+                eprintln!("usage: pantry feeds apply <id> [--dry-run] [--allow-paid]");
+                ExitCode::from(2)
+            }
+        },
+        "remove" => match parse_feed_action_args(&args[1..], false) {
+            Ok((id, dry_run, _)) => feeds::remove(&id, dry_run),
+            Err(message) => {
+                eprintln!("pantry feeds remove: {message}");
+                eprintln!("usage: pantry feeds remove <id> [--dry-run]");
+                ExitCode::from(2)
+            }
+        },
         other => {
             eprintln!("pantry: unknown feeds action '{other}'");
             eprintln!("usage: pantry feeds <audit|apply|remove>");
             ExitCode::from(2)
         }
     }
+}
+
+fn parse_feed_action_args(
+    args: &[String],
+    allow_paid_flag: bool,
+) -> Result<(String, bool, bool), String> {
+    let mut id: Option<String> = None;
+    let mut dry_run = false;
+    let mut allow_paid = false;
+    for arg in args {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            "--allow-paid" if allow_paid_flag => allow_paid = true,
+            other if other.starts_with('-') => return Err(format!("unknown option '{other}'")),
+            other => {
+                if id.is_some() {
+                    return Err(format!("unexpected argument '{other}'"));
+                }
+                id = Some(other.to_string());
+            }
+        }
+    }
+    let id = id.ok_or_else(|| "missing feed id".to_string())?;
+    Ok((id, dry_run, allow_paid))
 }
 
 #[cfg(test)]
@@ -111,5 +151,24 @@ mod tests {
     #[test]
     fn unknown_command_is_an_error() {
         assert!(dispatch(&["nope".into()]).is_err());
+    }
+
+    #[test]
+    fn parses_feeds_apply_flags() {
+        let args: Vec<String> = ["demo", "--dry-run", "--allow-paid"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (id, dry_run, allow_paid) = parse_feed_action_args(&args, true).unwrap();
+        assert_eq!(id, "demo");
+        assert!(dry_run);
+        assert!(allow_paid);
+
+        let args: Vec<String> = ["demo", "--allow-paid"].iter().map(|s| s.to_string()).collect();
+        assert!(parse_feed_action_args(&args, false).is_err());
+        let args: Vec<String> = ["--dry-run"].iter().map(|s| s.to_string()).collect();
+        assert!(parse_feed_action_args(&args, true).is_err());
+        let args: Vec<String> = ["a", "b"].iter().map(|s| s.to_string()).collect();
+        assert!(parse_feed_action_args(&args, true).is_err());
     }
 }
