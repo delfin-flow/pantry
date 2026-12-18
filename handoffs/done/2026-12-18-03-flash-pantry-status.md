@@ -1,6 +1,6 @@
 # `pantry` CLI skeleton + `pantry status` (Rust single binary, read-only report)
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
@@ -59,3 +59,32 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-03-flash-pantry-status done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+## Result
+
+Done. `pantry` is a zero-dependency Rust single binary (`pantry` v0.1.0) in the repo root:
+
+- `pantry status` — header host/arch + the three channels:
+  - **Soar**: `soar info --count` for installed count and `soar update --check` for pending
+    updates (parsed/listed); missing `soar` reports `not installed` and is not an error.
+  - **apt**: `apt list --upgradable` parsed, count + first 15 listed with `… N more`;
+    `dpkg-query` gives the installed package count. Read-only, no root, never re-resolves.
+  - **feeds**: stub reading `/etc/apt/sources.list.d/*.sources` — counts `pantry-*.sources`
+    as managed, the rest as unmanaged, and says definitions are not configured until note 06.
+  - Exits 0 when the report completes healthily; missing tools are reported, not failures.
+- Stubs: `pantry feeds audit|apply|remove` and `pantry upgrade` print `not implemented yet`
+  (stories 06/07/08) and exit 1; `--version`/`--help` work.
+- Tests: 8 unit tests covering apt/soar parsers, feed-source classification and CLI dispatch;
+  `cargo test --locked` passes.
+- CI: `.github/workflows/release.yaml` runs `cargo test --locked` on push/PR, builds
+  `x86_64-unknown-linux-musl` (ubuntu) and `aarch64-unknown-linux-musl` (ubuntu-24.04-arm)
+  on tags `v*`, and publishes `pantry-x86_64-linux` + `pantry-aarch64-linux` (with
+  `.sha256`) to the GitHub Release.
+- Verification: local `cargo run -- status` and release build both exit 0 (sample output at
+  `docs/status-sample.txt`); tag `v0.1.0` pushed and CI run
+  https://github.com/delfin-flow/pantry/actions/runs/50371706586 succeeded (test, both musl
+  builds, publish); release https://github.com/delfin-flow/pantry/releases/tag/v0.1.0 has the
+  two static binaries; downloaded `pantry-x86_64-linux` verified static, checksum OK,
+  `--version` → `pantry 0.1.0`. Nothing installed or written on the real machine.
+- Work commit `e8978d5`; output lives in `/development/pantry` (`Cargo.toml`, `Cargo.lock`,
+  `src/main.rs`, `src/status.rs`, `.github/workflows/release.yaml`, `docs/status-sample.txt`).
