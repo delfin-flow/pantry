@@ -1,3 +1,5 @@
+mod feeds;
+mod pgp;
 mod status;
 
 use std::process::ExitCode;
@@ -71,8 +73,11 @@ fn feeds_command(args: &[String]) -> ExitCode {
 
     match action {
         "audit" => {
-            eprintln!("pantry feeds audit: not implemented yet (story 06)");
-            ExitCode::from(1)
+            if args.len() > 1 {
+                eprintln!("pantry feeds audit takes no arguments");
+                return ExitCode::from(2);
+            }
+            feeds::audit()
         }
         "apply" | "remove" => {
             eprintln!("pantry feeds {action}: not implemented yet (story 07)");

@@ -1,0 +1,21 @@
+pantry feeds audit — 2 declared feed(s)
+
+docker — declared / present / key-matches / enabled
+  free · https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
+  source: docker.sources
+  key: /etc/apt/keyrings/docker.asc
+microsoft-edge — declared / not present / key-absent / disabled
+  free · https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
+
+unmanaged sources (11):
+  charm.list — https://repo.charm.sh/apt/
+  claude-desktop.list — https://downloads.claude.ai/claude-desktop/apt/stable
+  cloudflared.list — https://pkg.cloudflare.com/cloudflared
+  codelite.list — https://repos.codelite.org/debian/
+  dbeaver.list — https://dbeaver.io/debs/dbeaver-ce
+  debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/
+  google-chrome.sources — https://dl.google.com/linux/chrome-stable/deb/
+  mx.sources — http://mxrepo.com/mx/repo/, https://gb.mirrors.cicku.me/mxlinux/packages/mx/testrepo/
+  sublime-text.sources — https://download.sublimetext.com/
+  vscode.list — https://packages.microsoft.com/repos/code
+  windsurf.list — https://windsurf-stable.codeiumdata.com/wVxQEIWkwPUEAGf3/apt

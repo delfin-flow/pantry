@@ -1,8 +1,8 @@
 //! `pantry status` — one read-only report joining the three channels.
 //!
 //! Soar reports its own installed/update state, apt reports its upgradable set, and
-//! feeds reports the state of `/etc/apt/sources.list.d` until story 06 adds the feed
-//! registry. Nothing here resolves versions, writes files, or asks for root.
+//! feeds reports the declared feed registry plus the state of `/etc/apt/sources.list.d`.
+//! Nothing here resolves versions, writes files, or asks for root.
 
 use std::fs;
 use std::path::Path;
@@ -209,7 +209,10 @@ fn apt_section() -> bool {
 
 fn feeds_section() {
     println!("Feeds (third-party apt sources)");
-    println!("  definitions: not configured yet (feeds/ arrives in story 06)");
+    match crate::feeds::load_definitions() {
+        Ok(defs) => println!("  definitions: {} (feeds/*.toml)", defs.len()),
+        Err(err) => println!("  definitions: unavailable ({err})"),
+    }
 
     let state = inspect_feeds(Path::new(APT_SOURCES_DIR));
     if !state.dir_present {
