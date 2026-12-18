@@ -5,12 +5,14 @@ Single source of truth for what is planned and in what order. The design is
 
 **Status 2026-12-18:** repo bootstrapped (public, BSD-3-Clause, project artifacts, design
 docs); story 01 live — signed metadata release tag `metadata` + `fastfetch` installable from
-the pantry Soar repository. Soar live verification passed (see `docs/index.md`).
+the pantry Soar repository. Story 02 done — `neovim`, `deno`, `sourcegit`, `rpi-imager`
+(x86_64 + aarch64) pinned and published through CI. Soar live verification passed (see
+`docs/index.md`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
 | 01 | CI signed metadata + signing key + first package (fastfetch) — `soar install` from our repo in a throwaway prefix | `2026-12-18-01-flash-ci-signed-channel.md` | done |
-| 02 | Packages batch 1 — neovim, deno, sourcegit, rpi-imager | `2026-12-18-02-flash-packages-batch-1.md` | open |
+| 02 | Packages batch 1 — neovim, deno, sourcegit, rpi-imager | `2026-12-18-02-flash-packages-batch-1.md` | done |
 | 03 | `pantry` CLI skeleton + `pantry status` (Rust single binary, read-only report) | `2026-12-18-03-flash-pantry-status.md` | open |
 | 04 | Packages batch 2 — edges: arduino-ide (x86_64 only), filezilla, freefilesync | `2026-12-18-04-flash-packages-batch-2.md` | open |
 | 05 | AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar | `2026-12-18-05-flash-appimage-migration.md` | open |

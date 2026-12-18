@@ -1,6 +1,6 @@
 # Packages batch 1 — neovim, deno, sourcegit, rpi-imager
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
@@ -54,3 +54,19 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-02-flash-packages-batch-1 done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+## Result
+
+Done. Four package definitions with tool-resolved pins are in `packages/` and live in the signed channel:
+
+- **neovim** `0.13.0` — x86_64 + aarch64 (`nvim-linux-{x86_64,arm64}.tar.gz`), installs `bin/nvim`, `share/nvim/runtime`, `lib/nvim`; `LICENSE` extra.
+- **deno** `2.9.9` — x86_64 + aarch64 (`deno-{x86_64,aarch64}-unknown-linux-gnu.zip`), installs `bin/deno`; `LICENSE` extra.
+- **sourcegit** `2026.25` — x86_64 + aarch64 (upstream ships `sourcegit-<ver>.linux.{amd64,arm64}.AppImage`; both arches pinned); `LICENSE` extra.
+- **rpi-imager** `2.1.0` — x86_64 + aarch64 (upstream desktop assets are `imager_<ver>_{amd64,arm64}.AppImage`; the `Raspberry_Pi_Imager-v*-desktop-*` name in the note is stale); `LICENSE` extra.
+
+Checks and verification:
+
+- `soar recipe check --strict` passes offline (5 packages, 0 errors, 0 warnings); pins written by `soar recipe resolve` (including arm64 assets).
+- Work commit `022c40f` pushed; CI run https://github.com/delfin-flow/pantry/actions/runs/50369700511 green (check, both metadata arches, arm smoke, publish); release https://github.com/delfin-flow/pantry/releases/tag/metadata updated.
+- Throwaway `/tmp/pantry-verify` prefix with only `XDG_*`/`HOME` redirected: `soar sync` verified the signed pantry metadata; `soar install` installed all four from `pantry`; `nvim --version` → `NVIM v0.13.0` (runtime parsed from the installed `share/nvim/runtime`), `deno --version` → `deno 2.9.9`, `rpi-imager --version` → `Raspberry Pi Imager v2.1.0`. `sourcegit` is GUI-only with no CLI `--version` (starts and stays up, AppImage runtime runs and extracts, embedded version `2026.25.0.0` / desktop `X-AppImage-Version=2026.25`). Prefix removed; nothing installed on the real machine.
+- Output lives in `/development/pantry` (`packages/neovim/`, `packages/deno/`, `packages/sourcegit/`, `packages/rpi-imager/`, `roadmap/ROADMAP.md`).
