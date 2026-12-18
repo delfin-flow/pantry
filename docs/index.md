@@ -13,3 +13,12 @@ The live Soar check (BAKE-OFF §5) passed on 2026-12-18 in a throwaway `/tmp` pr
 the previous version intact, and `soar remove` removing only its own links. Nothing was
 written outside the prefix; the prefix was removed. (Recorded in `~/Apps/cleaning.md` on the
 workstation.)
+
+Real-machine migration (2026-12-18, story 05): `soar` v0.14.2 installed at
+`~/.local/bin/soar` with `~/.config/soar/config.toml` (`~/.config/soar/soar.stav` also
+written for nightly builds) and the signed `pantry` + `soarpkgs` repositories; `soar install
+pinta arduino-ide rpi-imager sourcegit` installed all four under `~/.local/share/soar` with
+`*-soar.desktop` entries. The old `~/Apps` AppImages, their desktop entries and the
+`run-rpi-imager.sh` wrapper were removed (backed up under
+`/development/pantry/backups/2026-12-18-appimage-migration/`, not committed) and the four
+`apps.yml` entries dropped.
