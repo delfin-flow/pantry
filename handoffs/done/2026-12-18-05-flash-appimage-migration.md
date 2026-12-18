@@ -1,6 +1,6 @@
 # AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
