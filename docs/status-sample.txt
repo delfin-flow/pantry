@@ -1,0 +1,29 @@
+pantry status — mymx (x86_64-linux)
+
+Soar (release-assets)
+  not installed
+
+apt (native)
+  installed: 2616 (dpkg)
+  upgradable: 139
+    claude-desktop 6.28899.6 -> 19.39161.1
+    cli-shell-utils 0.4.2+10mx25 -> 0.4.11mx25
+    cloudflared 2026.11.2 -> 2026.12.2
+    code 1.148.0-1795526052 -> 1.151.0-1797318014
+    containerd.io 2.4.2-4~debian.13~trixie -> 2.4.3-1~debian.13~trixie
+    dbeaver-ce 26.2.5.2 -> 26.3.0
+    dbus-bin 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-daemon 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-session-bus-common 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-system-bus-common 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-user-session 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-x11 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus 1.16.2-2 -> 1.16.6-0+deb13u1
+    ddm-mx 26.11.1 -> 26.11.2
+    docker-ce-cli 5:29.10.1-1~debian.13~trixie -> 5:29.10.2-1~debian.13~trixie
+    … 124 more (run `apt list --upgradable`)
+
+Feeds (third-party apt sources)
+  definitions: not configured yet (feeds/ arrives in story 06)
+  managed: 0 (pantry-*.sources), unmanaged: 5
+  unmanaged sources: debian, docker, google-chrome, mx, sublime-text

@@ -1,0 +1,18 @@
+[package]
+name = "pantry"
+version = "0.1.0"
+edition = "2021"
+description = "Thin reporter and dispatcher over Soar, apt and pantry feeds"
+license = "BSD-3-Clause"
+repository = "https://github.com/delfin-flow/pantry"
+
+[[bin]]
+name = "pantry"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
