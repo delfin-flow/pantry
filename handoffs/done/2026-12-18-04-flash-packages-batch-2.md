@@ -69,3 +69,5 @@ Done. One package installable, two vendor packages disabled with reasons (the up
 Verification in throwaway `/tmp/pantry-verify` with stock nightly soar (HOME + all XDG dirs redirected, prefix removed afterwards): `soar sync` verified the signed pantry metadata; `soar list pantry` showed the 6 enabled packages with filezilla/freefilesync absent (disabled); `soar install arduino-ide` installed `bin/arduino-ide` plus the Soar desktop symlink (`X-AppImage-Version=2.3.11`), `--version --no-sandbox` exited 0, AppImage runtime reported `Version: effcebc`; `soar install filezilla freefilesync` correctly reported both not found. Nothing installed on the real machine.
 
 Work commit `5fa62dc`; output lives in `/development/pantry` (`packages/arduino-ide/`, `packages/filezilla/`, `packages/freefilesync/`, `roadmap/ROADMAP.md`).
+
+Usage: 10879259 tokens total; $0.202268

@@ -60,3 +60,5 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-05-flash-appimage-migration done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+Usage: 1184512 tokens total; $0.053031

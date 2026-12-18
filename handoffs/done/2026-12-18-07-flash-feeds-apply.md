@@ -127,3 +127,5 @@ sudo rm -f /etc/apt/sources.list.d/pantry-microsoft-edge.sources \
 
 Output lives in `/development/pantry`: `src/feeds.rs`, `src/main.rs`, `docs/feeds.md`,
 `docs/feeds-apply-sample.txt`, `docs/index.md`, `roadmap/ROADMAP.md`.
+
+Usage: 730283 tokens total; $0.046042

@@ -87,3 +87,5 @@ Done. The signed channel is live:
 - **Verification**: workflow run https://github.com/delfin-flow/pantry/actions/runs/50367923808 succeeded (all jobs green, including arm). In throwaway `/tmp` prefixes, `soar sync` verified the metadata signature, `soar install fastfetch` installed from the pantry repository, and `fastfetch --version` printed `fastfetch 2.73.0 (x86_64)` — tested with soar v0.14.2 (`config.toml`) and the nightly build (`soar.stav` per-arch `match self.arch`); prefixes removed.
 - **Release**: https://github.com/delfin-flow/pantry/releases/tag/metadata
 - Output lives in `/development/pantry` (`.github/workflows/metadata.yaml`, `packages/fastfetch/`, `keys/minisign.pub`, `maintainers.stav`, `interface/`, `stav.host`).
+
+Usage: 1640331 tokens total; $0.054134

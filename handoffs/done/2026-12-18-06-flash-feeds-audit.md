@@ -93,3 +93,5 @@ dependencies, no root/network/writes, exit 0 always):
 - Work commit `c0d9562`; output lives in `/development/pantry` (`feeds/`, `src/feeds.rs`,
   `src/pgp.rs`, `src/main.rs`, `src/status.rs`, `docs/feeds.md`,
   `docs/feeds-audit-sample.txt`, `docs/index.md`).
+
+Usage: 2657578 tokens total; $0.094623

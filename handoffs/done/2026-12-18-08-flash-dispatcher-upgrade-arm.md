@@ -93,3 +93,5 @@ Done. `pantry` v0.2.0 is released with the upgrade dispatcher and aarch64 valida
   commit (note move + roadmap tick). Output lives in `/development/pantry`: `src/upgrade.rs`,
   `src/main.rs`, `Cargo.toml`/`Cargo.lock`, `docs/upgrade.md`, `docs/upgrade-sample.txt`,
   `docs/pi-status-sample.txt`, `docs/index.md`, `README.md`, `roadmap/ROADMAP.md`.
+
+Usage: 1991484 tokens total; $0.062102

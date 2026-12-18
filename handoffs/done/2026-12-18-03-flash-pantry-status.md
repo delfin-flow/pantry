@@ -88,3 +88,5 @@ Done. `pantry` is a zero-dependency Rust single binary (`pantry` v0.1.0) in the 
   `--version` → `pantry 0.1.0`. Nothing installed or written on the real machine.
 - Work commit `e8978d5`; output lives in `/development/pantry` (`Cargo.toml`, `Cargo.lock`,
   `src/main.rs`, `src/status.rs`, `.github/workflows/release.yaml`, `docs/status-sample.txt`).
+
+Usage: 1466077 tokens total; $0.057813

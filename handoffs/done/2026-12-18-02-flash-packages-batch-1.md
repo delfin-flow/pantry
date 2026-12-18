@@ -70,3 +70,5 @@ Checks and verification:
 - Work commit `022c40f` pushed; CI run https://github.com/delfin-flow/pantry/actions/runs/50369700511 green (check, both metadata arches, arm smoke, publish); release https://github.com/delfin-flow/pantry/releases/tag/metadata updated.
 - Throwaway `/tmp/pantry-verify` prefix with only `XDG_*`/`HOME` redirected: `soar sync` verified the signed pantry metadata; `soar install` installed all four from `pantry`; `nvim --version` → `NVIM v0.13.0` (runtime parsed from the installed `share/nvim/runtime`), `deno --version` → `deno 2.9.9`, `rpi-imager --version` → `Raspberry Pi Imager v2.1.0`. `sourcegit` is GUI-only with no CLI `--version` (starts and stays up, AppImage runtime runs and extracts, embedded version `2026.25.0.0` / desktop `X-AppImage-Version=2026.25`). Prefix removed; nothing installed on the real machine.
 - Output lives in `/development/pantry` (`packages/neovim/`, `packages/deno/`, `packages/sourcegit/`, `packages/rpi-imager/`, `roadmap/ROADMAP.md`).
+
+Usage: 1256026 tokens total; $0.045784
