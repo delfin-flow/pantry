@@ -10,6 +10,7 @@
 | `feeds-apply-sample.txt` | Sample `pantry feeds apply`/`remove` dry-run output from the x86_64 workstation (2026-12-18) — Edge would write two scoped files, Docker unmanaged conflict refused. |
 | `status-sample.txt` | Sample `pantry status` report from the x86_64 workstation (2026-12-18) — Soar missing (shown as not installed), apt upgradable set, feeds stub. |
 | `upgrade-sample.txt` | Sample `pantry upgrade --dry-run` output from the x86_64 workstation (2026-12-18) — Soar + apt commands and the feeds audit, nothing run. |
+| `pi-status-sample.txt` | Sample `pantry status` output from the aarch64 Pi (`rasptv`, Debian 13 trixie, 2026-12-18) — aarch64 release binary, Soar not installed, apt + feeds report. |
 
 ## Verification record
 
@@ -18,6 +19,15 @@ The live Soar check (BAKE-OFF §5) passed on 2026-12-18 in a throwaway `/tmp` pr
 the previous version intact, and `soar remove` removing only its own links. Nothing was
 written outside the prefix; the prefix was removed. (Recorded in `~/Apps/cleaning.md` on the
 workstation.)
+
+Pi validation (2026-12-18, story 08): `rasptv` (Raspberry Pi 4 Model B, `aarch64`, Debian
+GNU/Linux 13 trixie — not Raspberry Pi OS as previously assumed) pulled the repo to
+`/development/pantry` and ran the `pantry-aarch64-linux` v0.2.0 release binary (sha256 OK):
+`pantry status` exited 0 (Soar not installed, 1978 dpkg packages, 103 upgradable, feeds:
+`debian`/`raspi` unmanaged) and `pantry upgrade --dry-run` exited 0. In a throwaway
+`/tmp/pantry-soar-test` prefix with `soar` v0.14.2 and the pantry aarch64 metadata,
+`soar install arduino-ide` / `pinta` reported `Package … not found` / `No packages to
+install` and exited 0 (both are absent from the aarch64 index); the prefix was removed.
 
 Real-machine migration (2026-12-18, story 05): `soar` v0.14.2 installed at
 `~/.local/bin/soar` with `~/.config/soar/config.toml` (`~/.config/soar/soar.stav` also

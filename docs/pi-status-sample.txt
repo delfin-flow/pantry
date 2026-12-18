@@ -1,0 +1,29 @@
+pantry status — rasptv (aarch64-linux)
+
+Soar (release-assets)
+  not installed
+
+apt (native)
+  installed: 1978 (dpkg)
+  upgradable: 103
+    agnostics 1.7 -> 1.8
+    bluez 5.82-1.1+rpt2 -> 5.82-1.1+rpt3
+    chromium-common 1:156.0.8078.129-1~deb13u1+rpt1 -> 1:156.0.8078.149-1~deb13u1+rpt1
+    chromium-l10n 1:156.0.8078.129-1~deb13u1+rpt1 -> 1:156.0.8078.149-1~deb13u1+rpt1
+    chromium 1:156.0.8078.129-1~deb13u1+rpt1 -> 1:156.0.8078.149-1~deb13u1+rpt1
+    cups-browsed 1.28.17-6+rpt1+deb13u1 -> 1.28.17-6+rpt2+deb13u1
+    cups-filters-core-drivers 1.28.17-6+rpt1+deb13u1 -> 1.28.17-6+rpt2+deb13u1
+    cups-filters 1.28.17-6+rpt1+deb13u1 -> 1.28.17-6+rpt2+deb13u1
+    dbus-bin 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-daemon 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-session-bus-common 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-system-bus-common 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-user-session 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus-x11 1.16.2-2 -> 1.16.6-0+deb13u1
+    dbus 1.16.2-2 -> 1.16.6-0+deb13u1
+    … 88 more (run `apt list --upgradable`)
+
+Feeds (third-party apt sources)
+  definitions: 2 (feeds/*.toml)
+  managed: 0 (pantry-*.sources), unmanaged: 2
+  unmanaged sources: debian, raspi
