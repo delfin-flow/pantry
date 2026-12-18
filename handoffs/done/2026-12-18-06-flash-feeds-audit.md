@@ -1,6 +1,6 @@
 # Feeds — `feeds/*.toml` definitions + `pantry feeds audit` (read-only)
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
@@ -62,3 +62,34 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-06-flash-feeds-audit done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+## Result
+
+Done. Declarative feed registry and read-only `pantry feeds audit` implemented (zero
+dependencies, no root/network/writes, exit 0 always):
+
+- `feeds/microsoft-edge.toml` — free; `https://packages.microsoft.com/repos/edge`, suite
+  `stable`, component `main`, arch `amd64` (vendor arm64/armhf indexes are empty, checked
+  2026-12-18); verified fingerprint `BC528686B50D79E339D3721CEB3E94ADBE1229CF` with the
+  public key committed inline.
+- `feeds/docker.toml` — free; `https://download.docker.com/linux/debian`, suite `trixie`,
+  component `stable`, archs `amd64, arm64`; verified fingerprint
+  `9DC858229FC7DD38854AE2D88D81803C0EBFCD88`; key byte-identical to the live
+  `/etc/apt/keyrings/docker.asc`. Vendor keys were fetched once into `/tmp` and checked with
+  `gpg --show-keys --with-fingerprint`.
+- `pantry feeds audit` (`src/feeds.rs`, `src/pgp.rs`): parses feed definitions (custom
+  TOML-subset parser), deb822 `.sources` + one-line `.list` sources, computes OpenPGP v4
+  fingerprints in-process (no `gpg` needed), and reports each declared feed as
+  `id — declared / present|not present / key-matches|key-mismatch|key-absent / enabled|disabled`
+  (with `paid = true` shown as gated), then lists present sources with no definition as
+  `unmanaged`. `pantry status` now reports the definition count. Definitions load from
+  `PANTRY_FEEDS_DIR`, a discovered `feeds/` directory, or the copy embedded in the binary.
+- Tests: 20 unit tests (TOML feed fixtures, deb822/list fixtures, fingerprint/SHA-1 vectors,
+  committed keys, match/mismatch/absent/unmanaged report); `cargo test --locked` passes;
+  release build (`cargo build --locked --release`) succeeds.
+- Real-machine audit (read-only): Docker `declared / present / key-matches / enabled`;
+  Microsoft Edge `declared / not present / key-absent / disabled`; 11 unmanaged sources.
+  Sample output saved at `docs/feeds-audit-sample.txt`; schema/notes at `docs/feeds.md`.
+- Work commit `c0d9562`; output lives in `/development/pantry` (`feeds/`, `src/feeds.rs`,
+  `src/pgp.rs`, `src/main.rs`, `src/status.rs`, `docs/feeds.md`,
+  `docs/feeds-audit-sample.txt`, `docs/index.md`).

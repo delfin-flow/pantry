@@ -11,8 +11,10 @@ the pantry Soar repository. Story 02 done — `neovim`, `deno`, `sourcegit`, `rp
 `arduino-ide` (x86_64 AppImage) published; `filezilla` and `freefilesync` recipes added but
 `disabled` (expiring signed URL / self-extracting installer). Story 05 done — the four
 `~/Apps` AppImages (`arduino-ide`, `rpi-imager`, `sourcegit`, `pinta`) migrated to Soar
-(`pantry` + `soarpkgs`) under `~/.local/share/soar`. Soar live verification passed (see
-`docs/index.md`).
+(`pantry` + `soarpkgs`) under `~/.local/share/soar`. Story 06 done — `feeds/*.toml`
+registry (`microsoft-edge`, `docker`) and read-only `pantry feeds audit` (key fingerprints
+checked in-process; Docker present/key-matches, Edge declared/absent on the workstation).
+Soar live verification passed (see `docs/index.md`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -21,7 +23,7 @@ the pantry Soar repository. Story 02 done — `neovim`, `deno`, `sourcegit`, `rp
 | 03 | `pantry` CLI skeleton + `pantry status` (Rust single binary, read-only report) | `2026-12-18-03-flash-pantry-status.md` | done |
 | 04 | Packages batch 2 — edges: arduino-ide (x86_64 only), filezilla, freefilesync | `2026-12-18-04-flash-packages-batch-2.md` | done |
 | 05 | AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar | `2026-12-18-05-flash-appimage-migration.md` | done |
-| 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | open |
+| 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | done |
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | open |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | open |
 
