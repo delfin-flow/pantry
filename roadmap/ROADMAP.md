@@ -1,0 +1,31 @@
+# ROADMAP — pantry
+
+Single source of truth for what is planned and in what order. The design is
+[`docs/plan.md`](../docs/plan.md); the work queue is `handoffs/open/`.
+
+**Status 2026-12-18:** repo bootstrapped (public, BSD-3-Clause, project artifacts, design
+docs) — **nothing built yet.** Soar live verification passed (see `docs/index.md`).
+
+| # | Story | Handoff note | Status |
+|---|---|---|---|
+| 01 | CI signed metadata + signing key + first package (fastfetch) — `soar install` from our repo in a throwaway prefix | `2026-12-18-01-flash-ci-signed-channel.md` | open |
+| 02 | Packages batch 1 — neovim, deno, sourcegit, rpi-imager | `2026-12-18-02-flash-packages-batch-1.md` | open |
+| 03 | `pantry` CLI skeleton + `pantry status` (Rust single binary, read-only report) | `2026-12-18-03-flash-pantry-status.md` | open |
+| 04 | Packages batch 2 — edges: arduino-ide (x86_64 only), filezilla, freefilesync | `2026-12-18-04-flash-packages-batch-2.md` | open |
+| 05 | AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar | `2026-12-18-05-flash-appimage-migration.md` | open |
+| 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | open |
+| 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | open |
+| 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | open |
+
+## Out of scope (deliberate — `docs/plan.md` §8)
+
+building any binary · apt/deb stream · artifact mirroring · custom delta protocol · daemon or
+tray app · Flatpak/Snap/Homebrew/Nix · owning dpkg state · pantry profiles · the `script`
+recipe kind.
+
+## Deferred
+
+- Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
+  `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
+- Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
+- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — resolved by story 04/05.
