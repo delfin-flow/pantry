@@ -1,6 +1,7 @@
 mod feeds;
 mod pgp;
 mod status;
+mod upgrade;
 
 use std::process::ExitCode;
 
@@ -16,7 +17,8 @@ Usage:
                                    Write the scoped .sources + key, run apt-get update
   pantry feeds remove <id> [--dry-run]
                                    Delete only pantry's two files (packages stay)
-  pantry upgrade                   Delegate updates to Soar and apt (story 08)
+  pantry upgrade [--yes] [--dry-run]
+                                   Delegate upgrades to Soar and apt; audit feeds
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -48,13 +50,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
             Ok(status::run())
         }
         "feeds" => Ok(feeds_command(&args[1..])),
-        "upgrade" => {
-            if args.len() > 1 {
-                return Err("pantry upgrade takes no arguments yet".into());
-            }
-            eprintln!("pantry upgrade: not implemented yet (story 08)");
-            Ok(ExitCode::from(1))
-        }
+        "upgrade" => Ok(upgrade::command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
