@@ -50,3 +50,10 @@ artifact cannot be expressed as a recipe.
 
 **Do not**: install these on the real machine here (that is note 05's migration); nothing
 outside the repo and `/tmp`.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-04-flash-packages-batch-2 done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

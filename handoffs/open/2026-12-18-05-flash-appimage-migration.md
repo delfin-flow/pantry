@@ -53,3 +53,10 @@ Known, repeatable steps with backups and a clear revert path — flash.
 
 **Revert path**: restore the backed-up desktop files and `apps.yml`, delete the Soar
 binary/config, re-download the four AppImages (URLs in `~/Apps/README.md` / `apps.yml`).
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-05-flash-appimage-migration done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

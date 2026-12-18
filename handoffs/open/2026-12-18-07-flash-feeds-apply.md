@@ -47,6 +47,11 @@ Mechanical file writes + sudo boundary, fully specified in `docs/plan.md` §5 �
 
 ## Handoff to flash
 
+**Headless run — sudo**: `sudo` on this machine requires a password (`sudo -n true`
+fails) and there is no interactive tty. Check `sudo -n true` first: if it fails, do the
+implementation, tests and `--dry-run` only, leave the live `/etc` apply undone and record
+that in `## Result` — never hang waiting for a password.
+
 1. Implement `apply`/`remove` with a `--dry-run` (prints the two files' content and the
    commands) — dry-run first on the real machine, then the real apply after backups.
 2. Tests: fixture-based for the deb822 rendering and the remove-scope check (only the two
@@ -56,3 +61,10 @@ Mechanical file writes + sudo boundary, fully specified in `docs/plan.md` §5 �
    duplicate.
 4. Leave the revert command in the Result and in the backup manifest.
 5. Tick roadmap story 07; `git mv` this note to `handoffs/done/` with `## Result`.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-07-flash-feeds-apply done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

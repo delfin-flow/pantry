@@ -55,3 +55,10 @@ Design is already fixed in `docs/plan.md` §5; the audit is a read-only parser �
 5. Tick roadmap story 06; `git mv` this note to `handoffs/done/` with `## Result`.
 
 **Do not**: write to `/etc`, run `apt update`, add keys — that is note 07.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-06-flash-feeds-audit done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

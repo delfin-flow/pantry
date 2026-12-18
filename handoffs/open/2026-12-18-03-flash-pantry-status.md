@@ -52,3 +52,10 @@ Greenfield Rust, straightforward exec-and-parse; flash.
 
 **Do not**: read private data, write anything outside the repo/target dir, or touch the
 real machine's package state.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-03-flash-pantry-status done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

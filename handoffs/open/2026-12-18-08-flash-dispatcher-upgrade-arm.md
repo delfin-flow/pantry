@@ -48,3 +48,10 @@ Thin glue on already-built pieces; flash.
    the result; if not, say so plainly.
 4. Document the install step for the Pi in `README.md` (one line, the binary asset name).
 5. Tick roadmap story 08; `git mv` this note to `handoffs/done/` with `## Result`.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-08-flash-dispatcher-upgrade-arm done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.

@@ -47,3 +47,10 @@ Mechanical: copy the `fastfetch` shape from note 01, adapt URL/asset/install map
 4. Tick roadmap story 02; `git mv` this note to `handoffs/done/` with `## Result`.
 
 **Do not** install anything on the real machine; nothing outside the repo and `/tmp`.
+
+## Commit rule
+
+The result is committed **in this repo, one commit per handoff**: the work commit(s) first
+(code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
+roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-02-flash-packages-batch-1 done"`. Never squash the
+two together and never leave the result uncommitted. Push to `origin main`.
