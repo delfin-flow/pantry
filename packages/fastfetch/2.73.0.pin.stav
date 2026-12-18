@@ -1,0 +1,19 @@
+date = "2026-12-18T10:55:54Z"
+
+artifact aarch64 {
+  url    = "https://github.com/fastfetch-cli/fastfetch/releases/download/2.73.0/fastfetch-linux-aarch64.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.34")
+  blake3 = "9881f7886d2ef0d43978b5e786144a8bddac454879f7643b9184cdbd7f1a7e52"
+  sha256 = "327a87bd69c6b60629a6e49a1725075711586797aeffd07de3e3245ee5a5153b"
+  size   = 1566060
+}
+
+artifact x86_64 {
+  url    = "https://github.com/fastfetch-cli/fastfetch/releases/download/2.73.0/fastfetch-linux-amd64.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.34")
+  blake3 = "0c026ede8f6ae985591473af509122a22d74cdacdc62fdeeef8f10998ec022b3"
+  sha256 = "23c232b0099bc34268eb9eb8bf14d4ac5087aef362ed1f6ad76d3cb7c40c1f7b"
+  size   = 1536704
+}

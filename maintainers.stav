@@ -1,0 +1,6 @@
+#! host ./interface/maintainers.stav
+
+maintainer delfinflow {
+  name   = "DelfinFlow"
+  github = "delfin-flow"
+}
