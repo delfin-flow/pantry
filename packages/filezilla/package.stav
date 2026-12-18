@@ -1,0 +1,29 @@
+name        = "filezilla"
+description = "Fast and reliable FTP, FTPS and SFTP client"
+homepage    = ["https://filezilla-project.org"]
+license     = "GPL-2.0-or-later"
+maintainer  = [delfinflow]
+category    = [Network, FileTransfer]
+repology    = ["filezilla"]
+disabled    = "upstream only serves signed download URLs that expire after about an hour; the artifact cannot be pinned deterministically"
+
+update html {
+  url     = "https://filezilla-project.org/newsfeed.php"
+  pattern = r"FileZilla Client ([0-9.]+) released"
+}
+
+let arches: List<Arch> = [x86_64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch = a
+    url  = "https://dl3.cdn.filezilla-project.org/client/FileZilla_3.72.1_x86_64-linux-gnu.tar.xz?h=eyh7yOJ6Zs7PrN6HwfZtJA&x=1797626308"
+    root = "FileZilla3"
+    install {
+      "bin/filezilla" = "bin/filezilla"
+      "bin/fzstorj"   = "bin/fzstorj"
+      "lib"           = "lib"
+      "share"         = "share"
+    }
+  }
+}

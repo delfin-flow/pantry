@@ -1,0 +1,10 @@
+date = "2026-11-12T15:27:47Z"
+
+artifact x86_64 {
+  url    = "https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.28")
+  blake3 = "166821a7a2e2d0fe819bac4998fbb983c2f554d9070d7a33a41ee9122d4d4fa3"
+  sha256 = "f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90"
+  size   = 205407957
+}

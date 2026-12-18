@@ -1,0 +1,25 @@
+name        = "freefilesync"
+description = "Free data backup software to synchronize files and folders"
+homepage    = ["https://freefilesync.org"]
+license     = "GPL-3.0-only"
+maintainer  = [delfinflow]
+category    = [Utility, FileTools]
+repology    = ["freefilesync"]
+disabled    = "upstream now ships a .tar.gz containing a self-extracting FreeFileSync_<version>_Install.run installer; soar recipes map paths from the archive and cannot run an installer"
+
+update html {
+  url     = "https://freefilesync.org/download.php"
+  pattern = r"FreeFileSync_([0-9.]+)_Linux_x86_64\.tar\.gz"
+}
+
+let arches: List<Arch> = [x86_64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch = a
+    url  = "https://freefilesync.org/download/FreeFileSync_#{self.version}_Linux_x86_64.tar.gz"
+    install {
+      "FreeFileSync_14.14_Install.run" = "share/freefilesync/FreeFileSync_14.14_Install.run"
+    }
+  }
+}

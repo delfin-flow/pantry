@@ -1,0 +1,17 @@
+name        = "arduino-ide"
+description = "Open-source Arduino IDE for electronics prototyping"
+homepage    = ["https://www.arduino.cc/en/software", "https://github.com/arduino/arduino-ide"]
+license     = "AGPL-3.0-only"
+maintainer  = [delfinflow]
+category    = [Development, IDE, Electronics]
+
+update github { repo = "arduino/arduino-ide" }
+
+let arches: List<Arch> = [x86_64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch  = a
+    asset = "arduino-ide_#{self.version}_Linux_64bit.AppImage"
+  }
+}
