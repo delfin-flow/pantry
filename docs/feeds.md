@@ -16,6 +16,7 @@ suites = ["stable"]
 components = ["main"]
 archs = ["amd64"]
 paid = false                       # true = licence-gated; write path requires --allow-paid
+packages = ["microsoft-edge-stable"]  # optional: suggested install names (dry-run next steps)
 fingerprints = ["BC528686B50D79E339D3721CEB3E94ADBE1229CF"]  # trust anchor(s)
 key = '''
 -----BEGIN PGP PUBLIC KEY BLOCK-----
@@ -84,12 +85,23 @@ matches; Microsoft Edge is declared/absent; 11 other sources are unmanaged).
 - Runs `apt-get update` and reports its full output/exit status. On failure the feed files
   are left in place and pantry notes the dual-key rotation window: a vendor key rotation
   fails closed until the new fingerprint is reviewed in `feeds/<id>.toml`.
+- The printed revert line is always the short form `sudo pantry feeds remove <id>`; the
+  backup manifest path is printed separately.
 
 `remove <id> [--dry-run]`: deletes **only** `pantry-<id>.sources` and `pantry-<id>.asc`
 (backing up existing files first, with a manifest and restore command). Other files such as
 `docker.sources` or lookalikes stay untouched. It never claims to uninstall dpkg packages —
 installed packages remain and simply stop receiving updates.
 
-`--dry-run` prints the file contents/paths and the commands that would run; it writes
-nothing and never invokes `apt-get`. Sample workstation output:
+`--dry-run` prints the deb822 `.sources` block to be written, the key path with its byte
+count and declared fingerprint (the key body is **not** printed), then the next steps:
+
+```
+next:
+  sudo apt update
+  sudo apt install <packages from the feed definition>
+revert: sudo pantry feeds remove <id>
+```
+
+It writes nothing and never invokes `apt-get`. Sample workstation output:
 `docs/feeds-apply-sample.txt`.

@@ -39,3 +39,8 @@ pinta arduino-ide rpi-imager sourcegit` installed all four under `~/.local/share
 `run-rpi-imager.sh` wrapper were removed (backed up under
 `/development/pantry/backups/2026-12-18-appimage-migration/`, not committed) and the four
 `apps.yml` entries dropped.
+
+**Known third-party issue (workaround in place, 2026-12-18):** soar v0.14.2
+`soar info --count` fails (`soar::error`, `database error: nul byte found in provided data`)
+while `soar info` and `soar info --json` work. `pantry status` counts the `items[]` of
+`soar info --json` as a fallback; fix upstream later.

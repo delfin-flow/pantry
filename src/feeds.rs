@@ -32,6 +32,9 @@ pub struct FeedDef {
     pub paid: bool,
     pub fingerprints: Vec<String>,
     pub key: String,
+    /// Package names to suggest installing after the feed is applied
+    /// (optional; shown in the dry-run's next-steps block).
+    pub packages: Vec<String>,
 }
 
 impl FeedDef {
@@ -48,6 +51,7 @@ impl FeedDef {
                     | "paid"
                     | "fingerprints"
                     | "key"
+                    | "packages"
             ) {
                 return Err(format!("unknown field '{key}'"));
             }
@@ -91,6 +95,10 @@ impl FeedDef {
             }
         }
         let key = required_string(&table, "key")?;
+        let packages = match table.get("packages") {
+            None => Vec::new(),
+            Some(_) => string_array(&table, "packages", &id, false)?,
+        };
         if key.trim().is_empty() {
             return Err(format!("feed '{id}': field 'key' is empty"));
         }
@@ -123,6 +131,7 @@ impl FeedDef {
             paid,
             fingerprints,
             key,
+            packages,
         })
     }
 }
@@ -947,30 +956,6 @@ fn write_managed(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn revert_apply_command(paths: &[PathBuf], backups: &Backups) -> String {
-    let mut parts = Vec::new();
-    for path in paths {
-        if let Some((_, saved)) = backups
-            .entries
-            .iter()
-            .find(|(original, _)| original == path)
-        {
-            let parent = path
-                .parent()
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "/".into());
-            parts.push(format!(
-                "sudo mkdir -p {parent} && sudo cp {} {}",
-                saved.display(),
-                path.display()
-            ));
-        } else {
-            parts.push(format!("sudo rm -f {}", path.display()));
-        }
-    }
-    parts.join("; ")
-}
-
 fn revert_remove_command(backups: &Backups) -> String {
     if backups.entries.is_empty() {
         return "nothing to restore".into();
@@ -1057,18 +1042,15 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
         }
         println!("\n→ {} (would write):\n---", sources_path.display());
         print!("{sources_content}");
-        println!("---\n→ {} (would write):\n---", key_path.display());
-        print!("{key_content}");
-        if !key_content.ends_with('\n') {
-            println!();
+        println!("---\n→ {} (would write: {} bytes, key {})", key_path.display(), key_content.len(), feed.fingerprints.join(", "));
+        println!("next:");
+        println!("  sudo apt update");
+        if feed.packages.is_empty() {
+            println!("  # then install your packages with `sudo apt install <package>`");
+        } else {
+            println!("  sudo apt install {}", feed.packages.join(" "));
         }
-        println!("---");
-        println!("would run: apt-get update");
-        println!(
-            "revert (after a live apply): sudo rm -f {} {}",
-            sources_path.display(),
-            key_path.display()
-        );
+        println!("revert: sudo pantry feeds remove {}", feed.id);
         return ExitCode::SUCCESS;
     }
 
@@ -1096,7 +1078,7 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     if let Some(root) = &backups.root {
         println!("  backup manifest: {}/MANIFEST.txt", root.display());
     }
-    println!("revert: {}", revert_apply_command(&paths, &backups));
+    println!("revert: sudo pantry feeds remove {}", feed.id);
     println!("\nrunning: apt-get update");
 
     match Command::new("apt-get").arg("update").output() {
@@ -1495,6 +1477,18 @@ key = '''
         let paid = FeedDef::parse(&feed_fixture("demo", "").replace("paid = false", "paid = true"))
             .unwrap();
         assert!(paid.paid);
+    }
+
+    #[test]
+    fn parses_optional_packages_field() {
+        let def = FeedDef::parse(&feed_fixture(
+            "demo",
+            "packages = [\"demo-pkg\", \"demo-cli\"]\n",
+        ))
+        .unwrap();
+        assert_eq!(def.packages, vec!["demo-pkg", "demo-cli"]);
+        let edge = FeedDef::parse(include_str!("../feeds/microsoft-edge.toml")).unwrap();
+        assert_eq!(edge.packages, vec!["microsoft-edge-stable"]);
     }
 
     #[test]

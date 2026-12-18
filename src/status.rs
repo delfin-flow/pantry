@@ -114,17 +114,27 @@ fn soar_section() -> bool {
             return true;
         }
         CmdResult::Failed(err) => {
-            println!("  installed: unavailable ({err})");
-            return false;
-        }
-        CmdResult::Output(stdout) => {
-            let installed = parse_soar_count(&stdout);
-            match installed {
+            // Soar v0.14.2 `info --count` fails with a database error (`nul byte found`) while
+            // `info --json` works — workaround: count the items in the JSON listing. The
+            // third-party bug is noted in docs/index.md (fix upstream later).
+            match soar_installed_count_json() {
                 Some(count) => println!("  installed: {count}"),
                 None => {
-                    println!("  installed: unavailable (unexpected `soar info --count` output)");
+                    println!("  installed: unavailable ({err})");
                     return false;
                 }
+            }
+        }
+        CmdResult::Output(stdout) => {
+            match parse_soar_count(&stdout) {
+                Some(count) => println!("  installed: {count}"),
+                None => match soar_installed_count_json() {
+                    Some(count) => println!("  installed: {count}"),
+                    None => {
+                        println!("  installed: unavailable (unexpected `soar info --count` output)");
+                        return false;
+                    }
+                },
             }
         }
     }
@@ -302,6 +312,26 @@ fn parse_soar_count(stdout: &str) -> Option<usize> {
         .find_map(|line| line.trim().parse::<usize>().ok())
 }
 
+/// Fallback when `soar info --count` is broken (soar v0.14.2): count the items of
+/// `soar info --json` with the zero-dependency parser.
+fn soar_installed_count_json() -> Option<usize> {
+    match run_command(
+        "soar",
+        &["info", "--json", "--no-color", "--no-progress"],
+        false,
+    ) {
+        CmdResult::Output(stdout) => parse_soar_json_count(&stdout),
+        _ => None,
+    }
+}
+
+fn parse_soar_json_count(stdout: &str) -> Option<usize> {
+    if !stdout.contains("\"items\"") {
+        return None;
+    }
+    Some(stdout.matches("\"installed_path\"").count())
+}
+
 fn parse_soar_updates(stdout: &str) -> Vec<SoarUpdate> {
     let mut updates = Vec::new();
     for line in stdout.lines() {
@@ -451,6 +481,14 @@ No packages to update.
         assert_eq!(parse_soar_count("3\n"), Some(3));
         assert_eq!(parse_soar_count("not a number\n"), None);
         assert!(parse_soar_updates("No packages to update.\n").is_empty());
+    }
+
+    #[test]
+    fn counts_soar_json_items_when_info_count_is_broken() {
+        let json = r#"{"items":[{"name":"a","installed_path":"/x"},{"name":"b","installed_path":"/y"}]}"#;
+        assert_eq!(parse_soar_json_count(json), Some(2));
+        assert_eq!(parse_soar_json_count(r#"{"items":[]}"#), Some(0));
+        assert_eq!(parse_soar_json_count("soar::error"), None);
     }
 
     #[test]

@@ -7,6 +7,7 @@ suites = ["stable"]
 components = ["main"]
 archs = ["amd64"]  # vendor arm64/armhf indexes are empty (checked 2026-12-18)
 paid = false
+packages = ["microsoft-edge-stable"]  # suggested install after apply (dry-run next steps)
 # OpenPGP v4 primary-key fingerprints (trust anchors, uppercase hex). A rotation
 # window lists old + new; the feed fails closed until the new one is reviewed.
 fingerprints = ["BC528686B50D79E339D3721CEB3E94ADBE1229CF"]

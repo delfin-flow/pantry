@@ -1,7 +1,11 @@
+# pantry status — sample from the x86_64 workstation (2026-12-18)
+
+$ pantry status
 pantry status — mymx (x86_64-linux)
 
 Soar (release-assets)
-  not installed
+  installed: 4
+  updates: 0
 
 apt (native)
   installed: 2616 (dpkg)
@@ -24,6 +28,6 @@ apt (native)
     … 124 more (run `apt list --upgradable`)
 
 Feeds (third-party apt sources)
-  definitions: not configured yet (feeds/ arrives in story 06)
+  definitions: 2 (feeds/*.toml)
   managed: 0 (pantry-*.sources), unmanaged: 5
   unmanaged sources: debian, docker, google-chrome, mx, sublime-text
