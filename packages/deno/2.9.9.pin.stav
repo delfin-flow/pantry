@@ -1,0 +1,25 @@
+date = "2026-12-09T10:38:30Z"
+
+artifact aarch64 {
+  url    = "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip"
+  format = binary
+  abi    = glibc(min = "2.27")
+  blake3 = "8f38dd5ae35d719edb34419d2d4e6e9dae44d0ebaca1808e35b5a4e7b54bac1c"
+  sha256 = "038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1"
+  size   = 40977444
+}
+
+artifact x86_64 {
+  url    = "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip"
+  format = binary
+  abi    = glibc(min = "2.27")
+  blake3 = "f8311526288b5eda11f0513a900d548b3ebdb93b76ef8b7d005b3bc11228cb1f"
+  sha256 = "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909"
+  size   = 43134427
+}
+
+extra LICENSE {
+  url    = "https://raw.githubusercontent.com/denoland/deno/e619bfc68843e4f0b4333622a979e2e9d47ae4b8/LICENSE.md"
+  blake3 = "2b941c7d8f1bfc1bff18976a0663bc1b16c73ff081b14cab5f78324fb1eceaed"
+  sha256 = "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
+}

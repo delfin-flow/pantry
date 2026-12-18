@@ -1,0 +1,25 @@
+date = "2026-12-09T17:42:01Z"
+
+artifact aarch64 {
+  url    = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-arm64.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.34")
+  blake3 = "39bd3449a3694d6d65482f3f838dca9e179ed4ec197ff1994e183107ead15a4d"
+  sha256 = "2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8"
+  size   = 11865065
+}
+
+artifact x86_64 {
+  url    = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.34")
+  blake3 = "0b4eb663fea045f179326a9f63dde9f5fc7c678d1bf0319f961f8bcc64ce3042"
+  sha256 = "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
+  size   = 11911366
+}
+
+extra LICENSE {
+  url    = "https://raw.githubusercontent.com/neovim/neovim/feaccca8797199199ce4297a538e967578acbe91/LICENSE.txt"
+  blake3 = "ebbd28091e50960a1defc60986a680d68d843736aaaec1b72a8f9f36e145b358"
+  sha256 = "80fe079a606c23be836bfa4a2b130a8255293b518d9a7b8e82ae1f73644ee6e3"
+}

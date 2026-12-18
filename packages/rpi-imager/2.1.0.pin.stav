@@ -1,0 +1,25 @@
+date = "2026-12-14T14:00:19Z"
+
+artifact aarch64 {
+  url    = "https://github.com/raspberrypi/rpi-imager/releases/download/v2.1.0/imager_2.1.0_arm64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.35")
+  blake3 = "9b338f291508e84dd782486fc1cf25bc4c469419ed0e5c03cc414740dbef8305"
+  sha256 = "8556e8d9b2f1699752c36d6e97fa1f66ad171aacdc80583befc867ad99c299e3"
+  size   = 32233992
+}
+
+artifact x86_64 {
+  url    = "https://github.com/raspberrypi/rpi-imager/releases/download/v2.1.0/imager_2.1.0_amd64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.35")
+  blake3 = "c3167ef953b24b0a164ecab91356c7ce12f964d49929d70576467d842f7f5e05"
+  sha256 = "92d3abad09947ac7f65020c984725166ac609a44074be26bc5fff88b8a3e6234"
+  size   = 32123384
+}
+
+extra LICENSE {
+  url    = "https://raw.githubusercontent.com/raspberrypi/rpi-imager/59702384339f6096b9b84c98935384564a705fd1/license.txt"
+  blake3 = "aced134ee697753935b84f4ba4e4b87d98d5a731430337ff12d078effe5e316e"
+  sha256 = "1194c78f618b22653a9f0ee4ab23bba5476df129bad275b325ff292eaa889851"
+}

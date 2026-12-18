@@ -1,0 +1,29 @@
+name        = "rpi-imager"
+description = "Official Raspberry Pi Imager to write OS images to SD cards"
+homepage    = ["https://github.com/raspberrypi/rpi-imager"]
+license     = "Apache-2.0"
+maintainer  = [delfinflow]
+category    = [Utility]
+repology    = ["rpi-imager"]
+
+update github { repo = "raspberrypi/rpi-imager" }
+
+let arches: List<Arch> = [x86_64, aarch64]
+
+fn upstream_arch(a: Arch) -> Str = match a {
+  x86_64  => "amd64"
+  aarch64 => "arm64"
+  _       => "#{a}"
+}
+
+for a in arches {
+  artifact "#{a}" {
+    arch  = a
+    asset = "imager_#{self.version}_#{upstream_arch(a)}.AppImage"
+  }
+}
+
+extra LICENSE {
+  repo = "https://github.com/raspberrypi/rpi-imager"
+  path = "license.txt"
+}

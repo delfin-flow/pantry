@@ -1,0 +1,35 @@
+name        = "neovim"
+description = "Vim-fork focused on extensibility and usability"
+homepage    = ["https://neovim.io", "https://github.com/neovim/neovim"]
+license     = "Apache-2.0"
+maintainer  = [delfinflow]
+category    = [ConsoleOnly, Development, TextEditor]
+repology    = ["neovim"]
+
+update github { repo = "neovim/neovim" }
+
+let arches: List<Arch> = [x86_64, aarch64]
+
+fn upstream_arch(a: Arch) -> Str = match a {
+  x86_64  => "x86_64"
+  aarch64 => "arm64"
+  _       => "#{a}"
+}
+
+for a in arches {
+  artifact "#{a}" {
+    arch = a
+    url  = "https://github.com/neovim/neovim/releases/download/v#{self.version}/nvim-linux-#{upstream_arch(a)}.tar.gz"
+    root = "nvim-linux-#{upstream_arch(a)}"
+    install {
+      "bin/nvim"           = "bin/nvim"
+      "share/nvim/runtime" = "share/nvim/runtime"
+      "lib/nvim"           = "lib/nvim"
+    }
+  }
+}
+
+extra LICENSE {
+  repo = "https://github.com/neovim/neovim"
+  path = "LICENSE.txt"
+}

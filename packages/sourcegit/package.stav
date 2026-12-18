@@ -1,0 +1,29 @@
+name        = "sourcegit"
+description = "Open-source Git GUI client"
+homepage    = ["https://github.com/sourcegit-org/sourcegit"]
+license     = "MIT"
+maintainer  = [delfinflow]
+category    = [Development, RevisionControl]
+repology    = ["sourcegit"]
+
+update github { repo = "sourcegit-org/sourcegit" }
+
+let arches: List<Arch> = [x86_64, aarch64]
+
+fn upstream_arch(a: Arch) -> Str = match a {
+  x86_64  => "amd64"
+  aarch64 => "arm64"
+  _       => "#{a}"
+}
+
+for a in arches {
+  artifact "#{a}" {
+    arch  = a
+    asset = "sourcegit-#{self.version}.linux.#{upstream_arch(a)}.AppImage"
+  }
+}
+
+extra LICENSE {
+  repo = "https://github.com/sourcegit-org/sourcegit"
+  path = "LICENSE"
+}

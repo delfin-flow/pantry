@@ -1,0 +1,25 @@
+date = "2026-11-30T01:36:22Z"
+
+artifact aarch64 {
+  url    = "https://github.com/sourcegit-org/sourcegit/releases/download/v2026.25/sourcegit-2026.25.linux.arm64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.29")
+  blake3 = "57d9f6b4d7cdb9fb113b9827eda4ab7cb6b26463a572650db1f23fa154045223"
+  sha256 = "e93fa7fe2c42273bde7345ee0c7e7cf14025c3a88f396114dc72bb4b7f27cae6"
+  size   = 22923784
+}
+
+artifact x86_64 {
+  url    = "https://github.com/sourcegit-org/sourcegit/releases/download/v2026.25/sourcegit-2026.25.linux.amd64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.29")
+  blake3 = "840101a18c5f99c8b4322f9f153e11e9df8e1fba1bdcb2e29e47b1e1b27568e0"
+  sha256 = "6129767c1e92304d81164ba1355e355b849b7a94aace2a91c5f688bb6c9ca1a7"
+  size   = 24582648
+}
+
+extra LICENSE {
+  url    = "https://raw.githubusercontent.com/sourcegit-org/sourcegit/197646fd4e4cdd344bc9baa21aaedfbb4de53865/LICENSE"
+  blake3 = "7b60be628260925e657a929efdd7040cd7d2ed5536af3d23beb3b1047d8c9308"
+  sha256 = "ec746490472d7ae4317d257df27ea8077f68c6079b07f8ff32ac6ae12db9f32f"
+}
