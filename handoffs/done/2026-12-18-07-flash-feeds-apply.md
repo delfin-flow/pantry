@@ -1,6 +1,6 @@
 # Feeds — `pantry feeds apply` / `remove` (the write path, backed up)
 
-Status: open
+Status: done
 Date: 2026-12-18
 Model: flash
 Agent/Skill: developer
@@ -70,3 +70,60 @@ The result is committed **in this repo, one commit per handoff**: the work commi
 (code/docs/packages), then the note move to `handoffs/done/` (with its `## Result`) plus the
 roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-07-flash-feeds-apply done"`. Never squash the
 two together and never leave the result uncommitted. Push to `origin main`.
+
+## Result
+
+Done. Implemented the feed write path in the `pantry` CLI (`src/feeds.rs`, `src/main.rs`),
+tested, and verified with `--dry-run` only — no `sudo`, no writes under `/etc`, no
+`apt-get update` on the real machine.
+
+- `pantry feeds apply <id> [--dry-run] [--allow-paid]`:
+  - renders deb822 (`Types`, `URIs`, `Suites`, `Components`, `Architectures`, `Signed-By`)
+    to `/etc/apt/sources.list.d/pantry-<id>.sources` and the committed vendor key to
+    `/etc/apt/keyrings/pantry-<id>.asc` (scoped `Signed-By`, never the global keyring);
+  - refuses any existing **unmanaged** source whose URI matches the feed (real dry-run:
+    `docker` stops because `/etc/apt/sources.list.d/docker.sources` already configures it);
+  - gates `paid = true` feeds behind `--allow-paid`;
+  - backs up existing target files to `PANTRY_BACKUP_DIR` (default
+    `/var/backups/pantry/feeds-<epoch>`) with `MANIFEST.txt` and prints the revert command;
+  - real apply runs `apt-get update`, prints its full output/status without hiding
+    failures, and notes the dual-key rotation fail-closed window on failure;
+  - `--dry-run` prints both files' contents and the commands that would run, touching
+    nothing.
+- `pantry feeds remove <id> [--dry-run]`: deletes **only** `pantry-<id>.sources` and
+  `pantry-<id>.asc` (backing up existing files first with manifest + restore command),
+  leaves lookalikes/other sources alone, and never uninstalls dpkg packages.
+- Tests: 24 unit tests pass (`cargo test --locked`), including fixture deb822 rendering,
+  unmanaged-conflict detection, and remove-scope check (only the two managed files removed,
+  backups created, dry-run untouched); release build succeeds (`cargo build --locked --release`).
+- Real-machine dry-run output saved at `docs/feeds-apply-sample.txt`: Microsoft Edge would
+  write the two scoped files; Docker refused as unmanaged; remove dry-run shows the absent
+  targets. Docs updated in `docs/feeds.md` and `docs/index.md`.
+
+Manual live apply for the owner (Microsoft Edge, free example) — no sudo was used here:
+
+```sh
+# pre-flight (read-only)
+/development/pantry/target/release/pantry feeds apply microsoft-edge --dry-run
+
+# live apply as root; backup dir for any pre-existing target files + manifest
+sudo PANTRY_BACKUP_DIR=/development/pantry/backups/2026-12-18-feeds \
+  /development/pantry/target/release/pantry feeds apply microsoft-edge
+
+# verify what the feed offers (do not install the browser unless wanted)
+apt-cache policy microsoft-edge-stable
+```
+
+The two Edge target files are currently absent on the workstation, so nothing existing needs
+backing up before this apply; if they later exist, the backup manifest is at
+`/development/pantry/backups/2026-12-18-feeds/MANIFEST.txt` and the CLI prints restore
+commands. Revert command (removal of the two files, or
+`sudo /development/pantry/target/release/pantry feeds remove microsoft-edge`):
+
+```sh
+sudo rm -f /etc/apt/sources.list.d/pantry-microsoft-edge.sources \
+  /etc/apt/keyrings/pantry-microsoft-edge.asc
+```
+
+Output lives in `/development/pantry`: `src/feeds.rs`, `src/main.rs`, `docs/feeds.md`,
+`docs/feeds-apply-sample.txt`, `docs/index.md`, `roadmap/ROADMAP.md`.
