@@ -16,8 +16,11 @@ registry (`microsoft-edge`, `docker`) and read-only `pantry feeds audit` (key fi
 checked in-process; Docker present/key-matches, Edge declared/absent on the workstation).
 Story 07 done — `pantry feeds apply` / `remove` write path (scoped `.sources` + key,
 unmanaged-conflict guard, paid gate, backups/manifest, dry-run; verified dry-run only on the
-workstation, live Edge apply is the owner's manual step). Soar live verification passed (see
-`docs/index.md`).
+workstation, live Edge apply is the owner's manual step). Story 08 done — `pantry upgrade`
+dispatcher (Soar + apt delegated, feeds audited only, `--yes`/`--dry-run`) released as tag
+`v0.2.0` with x86_64 + aarch64 binaries; Pi (`rasptv`, aarch64 Debian 13) validated with
+`pantry status` and unsupported-package absence confirmed. Soar live verification passed
+(see `docs/index.md`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -28,7 +31,7 @@ workstation, live Edge apply is the owner's manual step). Soar live verification
 | 05 | AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar | `2026-12-18-05-flash-appimage-migration.md` | done |
 | 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | done |
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
-| 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | open |
+| 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
