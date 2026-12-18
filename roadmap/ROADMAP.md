@@ -7,15 +7,17 @@ Single source of truth for what is planned and in what order. The design is
 docs); story 01 live — signed metadata release tag `metadata` + `fastfetch` installable from
 the pantry Soar repository. Story 02 done — `neovim`, `deno`, `sourcegit`, `rpi-imager`
 (x86_64 + aarch64) pinned and published through CI. Story 03 done — Rust CLI skeleton and
-`pantry status`, released as tag `v0.1.0` (x86_64 + aarch64 static binaries). Soar live
-verification passed (see `docs/index.md`).
+`pantry status`, released as tag `v0.1.0` (x86_64 + aarch64 static binaries). Story 04 done —
+`arduino-ide` (x86_64 AppImage) published; `filezilla` and `freefilesync` recipes added but
+`disabled` (expiring signed URL / self-extracting installer). Soar live verification passed
+(see `docs/index.md`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
 | 01 | CI signed metadata + signing key + first package (fastfetch) — `soar install` from our repo in a throwaway prefix | `2026-12-18-01-flash-ci-signed-channel.md` | done |
 | 02 | Packages batch 1 — neovim, deno, sourcegit, rpi-imager | `2026-12-18-02-flash-packages-batch-1.md` | done |
 | 03 | `pantry` CLI skeleton + `pantry status` (Rust single binary, read-only report) | `2026-12-18-03-flash-pantry-status.md` | done |
-| 04 | Packages batch 2 — edges: arduino-ide (x86_64 only), filezilla, freefilesync | `2026-12-18-04-flash-packages-batch-2.md` | open |
+| 04 | Packages batch 2 — edges: arduino-ide (x86_64 only), filezilla, freefilesync | `2026-12-18-04-flash-packages-batch-2.md` | done |
 | 05 | AppImage migration — arduino-ide, rpi-imager, sourcegit, pinta → Soar | `2026-12-18-05-flash-appimage-migration.md` | open |
 | 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | open |
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | open |
@@ -32,4 +34,4 @@ recipe kind.
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
-- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — resolved by story 04/05.
+- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — recipes exist from story 04 but are `disabled` (expiring signed URL / self-extracting installer); still pending.
