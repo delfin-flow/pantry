@@ -62,3 +62,25 @@ roadmap tick as a separate commit — `git commit -m "handoff: 2026-12-18-05-fla
 two together and never leave the result uncommitted. Push to `origin main`.
 
 Usage: 1184512 tokens total; $0.053031
+
+## Result
+
+Done. The four `~/Apps` AppImages are migrated to Soar on the workstation, backed up first:
+
+- Soar v0.14.2 installed at `~/.local/bin/soar`; config `~/.config/soar/config.toml` +
+  `~/.config/soar/soar.stav` (per-arch `repository pantry` block with the committed
+  `keys/minisign.pub`); repositories `soarpkgs` + `pantry` enabled.
+- `soar install pinta arduino-ide rpi-imager sourcegit` → all four under
+  `~/.local/share/soar` (`pinta` from soarpkgs, the other three from pantry), desktop
+  entries `*-soar.desktop`.
+- Removed from `~/Apps`: the four `.AppImage` files, the old desktop entries and the
+  `run-rpi-imager.sh` wrapper; the four `apps.yml` entries dropped.
+- Backups (not committed — `/backups/` is gitignored):
+  `/development/pantry/backups/2026-12-18-appimage-migration/` — `apps.yml`, `README.md`,
+  `NEXT.md`, desktop files, `removed-appimages/MANIFEST.txt`.
+- Work commit `b7bb06e`; handoff commit `74df366`. Record: `docs/index.md`
+  (*Real-machine migration*). (This Result was written after the fact — the completing run
+  recorded the outcome in `docs/index.md` and the roadmap but left the note without it.)
+
+Revert path: restore the backed-up desktop files + `apps.yml`, delete the Soar
+binary/config, re-download the four AppImages.
