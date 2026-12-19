@@ -241,3 +241,5 @@ sudo cp -a /var/backups/pantry/vendor-feeds-2026-12-19/docker/docker.asc /etc/ap
   `microsoft-edge`), `src/feeds.rs`, `Cargo.toml`/`Cargo.lock`, `docs/feeds.md`,
   `docs/feeds-audit-sample.txt`, `docs/index.md`, `roadmap/ROADMAP.md`, this note at
   `handoffs/done/2026-12-19-09-flash-feeds-migration.md`.
+
+Usage: 3616386 tokens total; $0.091942
