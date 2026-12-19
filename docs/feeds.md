@@ -13,8 +13,8 @@ id = "microsoft-edge"              # must match the filename stem; [A-Za-z0-9_-]
 name = "Microsoft Edge"            # optional, defaults to id
 uri = "https://packages.microsoft.com/repos/edge"
 suites = ["stable"]
-components = ["main"]
-archs = ["amd64"]
+components = ["main"]              # [] = flat repo (no Components line written)
+archs = ["amd64"]                  # [] = not architecture-restricted (no Architectures line)
 paid = false                       # true = licence-gated; write path requires --allow-paid
 packages = ["microsoft-edge-stable"]  # optional: suggested install names (dry-run next steps)
 fingerprints = ["BC528686B50D79E339D3721CEB3E94ADBE1229CF"]  # trust anchor(s)
@@ -28,23 +28,44 @@ key = '''
 - Every fingerprint listed must be present in the committed `key` material (validated when
   the feed is loaded). `pantry` reads the fingerprint itself (no `gpg` dependency, no
   network): OpenPGP v4 primary-key fingerprint = SHA-1 over `0x99 || len || key packet`.
+- Flat repositories (e.g. Sublime Text `Suites: apt/stable/`, DBeaver `Suites: /`) have
+  `components = []`; sources that omit `Architectures` have `archs = []`. `apply` omits the
+  corresponding deb822 lines instead of writing empty ones.
 - Free official apt repositories are the default content; paid/licence-gated feeds set
   `paid = true` and are never enabled by default.
 - Definitions are read from `PANTRY_FEEDS_DIR` if set, otherwise from a `feeds/` directory
   discovered from the working directory/executable, otherwise the copy compiled into the
-  binary (`feeds/microsoft-edge.toml`, `feeds/docker.toml`).
+  binary (`feeds/*.toml`, all committed definitions; `load_embedded` lists every file).
 
 ### Committed feeds
 
 | id | uri | suites / components | archs | fingerprint | paid |
 |---|---|---|---|---|---|
-| `microsoft-edge` | `https://packages.microsoft.com/repos/edge` | `stable` / `main` | `amd64` | `BC528686B50D79E339D3721CEB3E94ADBE1229CF` | no |
+| `charm` | `https://repo.charm.sh/apt/` | `*` / `*` | all | `ED927B38BE981E53CA09153D03BBF595D4DFD35C` | no |
+| `claude-desktop` | `https://downloads.claude.ai/claude-desktop/apt/stable` | `stable` / `main` | `amd64`, `arm64` | `31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE` | no |
+| `cloudflared` | `https://pkg.cloudflare.com/cloudflared` | `any` / `main` | all | `CC94B39C77AE7342A68B89628A682D308D4E5E73` | no |
+| `codelite` | `https://repos.codelite.org/debian/` | `trixie` / `devel` | all | `BFFA7CB78DC3C9A1FDCEAA874BCAF464DA04009B` | no |
+| `dbeaver` | `https://dbeaver.io/debs/dbeaver-ce` | `/` / (none) | all | `BDFB19F681514B43875D16FA132C13A8A330F403` | no |
 | `docker` | `https://download.docker.com/linux/debian` | `trixie` / `stable` | `amd64`, `arm64` | `9DC858229FC7DD38854AE2D88D81803C0EBFCD88` | no |
+| `google-chrome` | `https://dl.google.com/linux/chrome-stable/deb/` | `stable` / `main` | `amd64` | `EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796` | no |
+| `microsoft-edge` | `https://packages.microsoft.com/repos/edge` | `stable` / `main` | `amd64` | `BC528686B50D79E339D3721CEB3E94ADBE1229CF` | no |
+| `sublime-text` | `https://download.sublimetext.com/` | `apt/stable/` / (none) | all | `1EDDE2CDFC025D17F6DA9EC0ADAE6AD28A8F901A`, `1B64279675A4299DCFC70858CA464A9A222D23D0`, `EBC733B78AAB352DC773BF857FE2FA12CF6E38F2` | no |
+| `vscode` | `https://packages.microsoft.com/repos/code` | `stable` / `main` | `amd64` | `BC528686B50D79E339D3721CEB3E94ADBE1229CF` | no |
 
-The vendor keys were fetched once into a scratch directory and verified with
+The two original vendor keys were fetched once into a scratch directory and verified with
 `gpg --show-keys --with-fingerprint` (2026-12-18); the Docker key is byte-identical to the
-live `/etc/apt/keyrings/docker.asc` on the workstation. Microsoft Edge's vendor indexes for
-arm64/armhf are empty, so only `amd64` is declared.
+live `/etc/apt/keyrings/docker.asc` on the workstation. Batch 2 (the eight free third-party
+sources already configured on the workstation: `google-chrome`, `sublime-text`, `vscode`,
+`dbeaver`, `claude-desktop`, `cloudflared`, `charm`, `codelite`) was added on 2026-12-19:
+each definition copies the live `/etc/apt/sources.list.d` URI/suites/components/archs and
+the vendor key from its live key file, with every primary-key fingerprint verified by
+`gpg --show-keys --with-fingerprint`. Binary vendor keys were converted to ASCII-armored
+PGP public key blocks for the `key` field (same key bytes). The Sublime keyring ships three
+certificates (2017 + 2025); all three fingerprints are declared. `codelite`'s vendor source
+has no `Signed-By` and relies on `/etc/apt/trusted.gpg.d/codelite-repo-key.asc`; audit
+consults the global trusted keyring for sources without `Signed-By`, matching apt.
+Microsoft Edge's vendor indexes for arm64/armhf are empty, so only `amd64` is declared.
+`windsurf` was dropped by the operator (renamed to Devin, unused) and has no definition.
 
 ### Vendor `.deb` packages that install their own apt source
 
@@ -68,12 +89,17 @@ No root, no writes, no network, exit 0 always. It parses
 ```
 
 Key status compares the fingerprints of the keys the matching source references through
-`Signed-By` (and `/etc/apt/keyrings/pantry-<id>.asc`) with the declared trust anchors.
-After the declared feeds, every present source with no matching definition is listed as
-`unmanaged`.
+`Signed-By` (and `/etc/apt/keyrings/pantry-<id>.asc`) with the declared trust anchors. When
+a source has no `Signed-By`, audit consults the global trusted keyring
+(`/etc/apt/trusted.gpg` + `/etc/apt/trusted.gpg.d/*.asc|*.gpg`) the same way apt does, and
+reports the matching key path. After the declared feeds, every present source with no
+matching definition is listed as `unmanaged`. Empty `components`/`archs` are rendered as
+`(none)` / `all` in the report.
 
-Sample report from the workstation: `docs/feeds-audit-sample.txt` (Docker is present and
-matches; Microsoft Edge is declared/absent; 11 other sources are unmanaged).
+Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-19, **before**
+the vendor-file retirement — all 10 declared feeds are present and key-matches, the eight
+batch-2 vendors plus Docker still through their vendor files, Microsoft Edge through its
+pantry-managed file; only `debian.sources` and `mx.sources` are unmanaged).
 
 
 ## `pantry feeds apply` / `pantry feeds remove` (write path)

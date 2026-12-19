@@ -1,21 +1,49 @@
-pantry feeds audit — 2 declared feed(s)
+# pantry feeds audit — x86_64 workstation (2026-12-19), BEFORE the vendor-file retirement
+# (vendor source files are still present; pantry-managed files are not yet written for the 9 feeds below except microsoft-edge)
 
+pantry feeds audit — 10 declared feed(s)
+
+charm — declared / present / key-matches / enabled
+  free · https://repo.charm.sh/apt/ · suites * · components * · archs all
+  source: charm.list
+  key: /etc/apt/keyrings/charm.gpg
+claude-desktop — declared / present / key-matches / enabled
+  free · https://downloads.claude.ai/claude-desktop/apt/stable · suites stable · components main · archs amd64, arm64
+  source: claude-desktop.list
+  key: /usr/share/keyrings/claude-desktop-archive-keyring.asc
+cloudflared — declared / present / key-matches / enabled
+  free · https://pkg.cloudflare.com/cloudflared · suites any · components main · archs all
+  source: cloudflared.list
+  key: /usr/share/keyrings/cloudflare-main.gpg
+codelite — declared / present / key-matches / enabled
+  free · https://repos.codelite.org/debian/ · suites trixie · components devel · archs all
+  source: codelite.list
+  key: /etc/apt/trusted.gpg.d/codelite-repo-key.asc
+dbeaver — declared / present / key-matches / enabled
+  free · https://dbeaver.io/debs/dbeaver-ce · suites / · components (none) · archs all
+  source: dbeaver.list
+  key: /usr/share/keyrings/dbeaver.gpg.key
 docker — declared / present / key-matches / enabled
   free · https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
   source: docker.sources
   key: /etc/apt/keyrings/docker.asc
-microsoft-edge — declared / not present / key-absent / disabled
+google-chrome — declared / present / key-matches / enabled
+  free · https://dl.google.com/linux/chrome-stable/deb/ · suites stable · components main · archs amd64
+  source: google-chrome.sources
+  key: /usr/share/keyrings/google-chrome.gpg
+microsoft-edge — declared / present / key-matches / enabled
   free · https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
+  source: pantry-microsoft-edge.sources
+  key: /etc/apt/keyrings/pantry-microsoft-edge.asc
+sublime-text — declared / present / key-matches / enabled
+  free · https://download.sublimetext.com/ · suites apt/stable/ · components (none) · archs all
+  source: sublime-text.sources
+  key: /etc/apt/keyrings/sublimehq-pub.asc
+vscode — declared / present / key-matches / enabled
+  free · https://packages.microsoft.com/repos/code · suites stable · components main · archs amd64
+  source: vscode.list
+  key: /usr/share/keyrings/microsoft.gpg
 
-unmanaged sources (11):
-  charm.list — https://repo.charm.sh/apt/
-  claude-desktop.list — https://downloads.claude.ai/claude-desktop/apt/stable
-  cloudflared.list — https://pkg.cloudflare.com/cloudflared
-  codelite.list — https://repos.codelite.org/debian/
-  dbeaver.list — https://dbeaver.io/debs/dbeaver-ce
+unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/
-  google-chrome.sources — https://dl.google.com/linux/chrome-stable/deb/
   mx.sources — http://mxrepo.com/mx/repo/, https://gb.mirrors.cicku.me/mxlinux/packages/mx/testrepo/
-  sublime-text.sources — https://download.sublimetext.com/
-  vscode.list — https://packages.microsoft.com/repos/code
-  windsurf.list — https://windsurf-stable.codeiumdata.com/wVxQEIWkwPUEAGf3/apt

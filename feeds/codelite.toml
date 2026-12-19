@@ -1,0 +1,44 @@
+# pantry feed definition — CodeLite (free official apt repository).
+# Key rotation is a human-reviewed PR, never auto-merged (docs/plan.md §5).
+id = "codelite"
+name = "CodeLite"
+uri = "https://repos.codelite.org/debian/"
+suites = ["trixie"]
+components = ["devel"]
+archs = []
+paid = false
+packages = ["codelite"]
+# OpenPGP v4 primary-key fingerprints (trust anchors, uppercase hex). A rotation
+# window lists old + new; the feed fails closed until the new one is reviewed.
+fingerprints = ["BFFA7CB78DC3C9A1FDCEAA874BCAF464DA04009B"]
+key = '''
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mQINBGnoeRcBEAD6WcP9hCEdnWrrUwGHpcC6z86P878dDLHEIGyYkr6E+d/lg9Bg
+xN6h/ImbzJs3w2NeT3F1JScWLzbkadtEDzxYfZg40wEbh8L5nZU3SdmX5b1+WKWE
+ZqsR4VbaWiILJ69bkdc7Fgaa4y3EWLEytV3Gt3uRxsF+QxXJnajUEhly2Mnpfbs5
+LPId3jAkOGACu0bQdo9YWcE5lz44lE1qYWQLRTTvmmZzyY8UJRRJVywsZp/OPu3o
+LcP4k+FxwQiEjypDl2BJ8LMo7dZzec2jveVVyzTtHcECNSnQiIiz/RDjobFFLqpC
+aOv28UV2glFvwq2CcYUdKGhl+cHlLBHJdx+zGNswd6hGpHlQpJjX2V+0zc5/xhz9
+GnRmWYWEYuG89cwXGA/2i0IYT1tLmmFlPJLwL2JfGE7GSh8UJ6VdQHCIiW5dR8eS
+i7OM4VuFvPg9jz3PhmpaslPh0qWGUpnivtar+iOOuFrv/aRAiV/GO+C4ijGGPBRT
+qNHMVi9L+8b6XJYPrJDx2gwwa98aJumVw1nzxVikVWrAB06i+1zppP+vb6/KKw8D
+qgg5gs/N9lq1Ydy5XEj+e7m4B/lvoW4Oe9Fn0cXg7GEiI+rNOO450ftN99DdmiG3
+75otVTE//yaH0rgFklIYok6ZnypzLCh24cHV8ZDf+mOKFPTo/q/yD62l9wARAQAB
+tC1FcmFuIElmcmFoIChDb2RlTGl0ZSBJREUpIDxlcmFuQGNvZGVsaXRlLm9yZz6J
+Ak4EEwEKADgWIQS/+ny3jcPJof3OqodLyvRk2gQAmwUCaeh5FwIbAwULCQgHAgYV
+CgkICwIEFgIDAQIeAQIXgAAKCRBLyvRk2gQAm7IWEADQJ4aaUCKMQZObUjNzXWfo
+37Vd3INEekh6MwMFqujFtb+VrS5ax0/vG+LJmf1zgDWdupL7Xx4XlDge08gJ6v+e
+wyBteCJzNPCSbG9sdC3x8Li4FUZOFUgS7sVnAOXd7MDE4KcwTqECxjZYa8iQdUNK
+rKhB0IA/I7y8VH8exrJEySEXqr3EuMQhvCwKJum8sC9U/qxZJeyKGhk2PenvWS2r
+14211zPy3R4v7NmXFWSieGFMnprmnve7M4+fV1eXEGvSUrVuh3ycsZvMCkWkXetd
+Vjq0WVFrASzATTzhVBmkNk7hRsOB5PsRzNfadBsdS71nBPU8JhBDmmLyT3x1cfIm
+PHwjm3fvDqPfFXIk6EU5FKEZG9oelPYAmQgoxrbG/NEjSFxhbsrhzOWcBo5jkCwy
+x6B/+cQmblayM1m0f48oyrMJAOSrxbkvlgMGbaf31/Lfcthb2agNi9sRB9GT6g/u
+uK7MLrDpjWbzqv70regW++Pn6Bkzp24H2v7pmbwte2PYvsTk2Oc9reEpMBrzWuqN
+EC0dfFHPkck1/dXzJ/CTpYFPVNX6oGJEOH72es2dEgpSVY8H+HPVLcR+NHlI+3SH
+AIcMukYpklT2fzWYLTN85QTnrTSndJsj/hcPCjs+BsuNHi7/AiCMq9PunG8dkA+A
+2YtNVKRLA9CnkJqtATyH2Q==
+=cJO0
+-----END PGP PUBLIC KEY BLOCK-----
+'''

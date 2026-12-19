@@ -18,6 +18,8 @@ use crate::pgp;
 
 const APT_SOURCES_DIR: &str = "/etc/apt/sources.list.d";
 const APT_SOURCES_LIST: &str = "/etc/apt/sources.list";
+const APT_TRUSTED_KEYRING: &str = "/etc/apt/trusted.gpg";
+const APT_TRUSTED_KEYRING_DIR: &str = "/etc/apt/trusted.gpg.d";
 const PANTRY_KEYRING_DIR: &str = "/etc/apt/keyrings";
 
 /// A reviewed `feeds/<id>.toml` definition.
@@ -77,15 +79,17 @@ impl FeedDef {
         {
             return Err(format!("feed '{id}': invalid uri '{uri}'"));
         }
-        let suites = required_string_array(&table, "suites", &id)?;
-        let components = required_string_array(&table, "components", &id)?;
-        let archs = required_string_array(&table, "archs", &id)?;
+        let suites = required_string_array(&table, "suites", &id, false)?;
+        // Flat repositories (e.g. `Suites: apt/stable/`) have no components, and
+        // repositories that omit `Architectures` are not architecture-restricted.
+        let components = required_string_array(&table, "components", &id, true)?;
+        let archs = required_string_array(&table, "archs", &id, true)?;
         let paid = match table.get("paid") {
             None => false,
             Some(Value::Bool(value)) => *value,
             Some(_) => return Err(format!("feed '{id}': field 'paid' must be a boolean")),
         };
-        let raw_fingerprints = string_array(&table, "fingerprints", &id, true)?;
+        let raw_fingerprints = string_array(&table, "fingerprints", &id, true, false)?;
         let mut fingerprints = Vec::new();
         for raw in raw_fingerprints {
             let normalized = normalize_fingerprint(&raw)
@@ -97,7 +101,7 @@ impl FeedDef {
         let key = required_string(&table, "key")?;
         let packages = match table.get("packages") {
             None => Vec::new(),
-            Some(_) => string_array(&table, "packages", &id, false)?,
+            Some(_) => string_array(&table, "packages", &id, false, false)?,
         };
         if key.trim().is_empty() {
             return Err(format!("feed '{id}': field 'key' is empty"));
@@ -167,8 +171,9 @@ fn required_string_array(
     table: &BTreeMap<String, Value>,
     field: &str,
     id: &str,
+    allow_empty: bool,
 ) -> Result<Vec<String>, String> {
-    string_array(table, field, id, false)
+    string_array(table, field, id, false, allow_empty)
 }
 
 fn string_array(
@@ -176,6 +181,7 @@ fn string_array(
     field: &str,
     id: &str,
     allow_whitespace: bool,
+    allow_empty: bool,
 ) -> Result<Vec<String>, String> {
     let items = match table.get(field) {
         Some(Value::Array(items)) => items,
@@ -198,7 +204,7 @@ fn string_array(
             _ => return Err(format!("feed '{id}': field '{field}' must contain strings")),
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && !allow_empty {
         return Err(format!("feed '{id}': field '{field}' must not be empty"));
     }
     Ok(out)
@@ -598,12 +604,30 @@ fn load_dir(dir: &Path) -> Result<Vec<FeedDef>, String> {
 }
 
 fn load_embedded() -> Result<Vec<FeedDef>, String> {
-    let mut defs = vec![
-        FeedDef::parse(include_str!("../feeds/microsoft-edge.toml"))
-            .map_err(|err| format!("embedded feeds/microsoft-edge.toml: {err}"))?,
-        FeedDef::parse(include_str!("../feeds/docker.toml"))
-            .map_err(|err| format!("embedded feeds/docker.toml: {err}"))?,
-    ];
+    let mut defs = Vec::new();
+    for (name, text) in [
+        ("charm", include_str!("../feeds/charm.toml")),
+        (
+            "claude-desktop",
+            include_str!("../feeds/claude-desktop.toml"),
+        ),
+        ("cloudflared", include_str!("../feeds/cloudflared.toml")),
+        ("codelite", include_str!("../feeds/codelite.toml")),
+        ("dbeaver", include_str!("../feeds/dbeaver.toml")),
+        ("docker", include_str!("../feeds/docker.toml")),
+        ("google-chrome", include_str!("../feeds/google-chrome.toml")),
+        (
+            "microsoft-edge",
+            include_str!("../feeds/microsoft-edge.toml"),
+        ),
+        ("sublime-text", include_str!("../feeds/sublime-text.toml")),
+        ("vscode", include_str!("../feeds/vscode.toml")),
+    ] {
+        defs.push(
+            FeedDef::parse(text)
+                .map_err(|err| format!("embedded feeds/{name}.toml: {err}"))?,
+        );
+    }
     defs.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(defs)
 }
@@ -817,14 +841,19 @@ pub(crate) fn managed_paths(
 /// Render the deb822 source file for a feed. `Signed-By` always points at the
 /// pantry-scoped key file written alongside it, never a global keyring.
 pub(crate) fn render_sources(feed: &FeedDef, key_path: &Path) -> String {
-    format!(
-        "Types: deb\nURIs: {}\nSuites: {}\nComponents: {}\nArchitectures: {}\nSigned-By: {}\n",
+    let mut out = format!(
+        "Types: deb\nURIs: {}\nSuites: {}\n",
         feed.uri,
-        feed.suites.join(" "),
-        feed.components.join(" "),
-        feed.archs.join(" "),
-        key_path.display()
-    )
+        feed.suites.join(" ")
+    );
+    if !feed.components.is_empty() {
+        out.push_str(&format!("Components: {}\n", feed.components.join(" ")));
+    }
+    if !feed.archs.is_empty() {
+        out.push_str(&format!("Architectures: {}\n", feed.archs.join(" ")));
+    }
+    out.push_str(&format!("Signed-By: {}\n", key_path.display()));
+    out
 }
 
 fn key_file_content(key: &str) -> String {
@@ -1235,16 +1264,47 @@ impl KeyStatus {
     }
 }
 
+fn trusted_keyring_paths() -> Vec<String> {
+    let mut paths = Vec::new();
+    if Path::new(APT_TRUSTED_KEYRING).is_file() {
+        paths.push(APT_TRUSTED_KEYRING.to_string());
+    }
+    if let Ok(entries) = fs::read_dir(APT_TRUSTED_KEYRING_DIR) {
+        let mut files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file()
+                    && matches!(
+                        path.extension().and_then(|ext| ext.to_str()),
+                        Some("gpg") | Some("asc")
+                    )
+            })
+            .collect();
+        files.sort();
+        paths.extend(files.into_iter().map(|path| path.display().to_string()));
+    }
+    paths
+}
+
 fn key_status_for(
     feed: &FeedDef,
     matching: &[&SourceStanza],
+    trusted_keyrings: &[String],
     read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> (KeyStatus, Vec<String>) {
     let mut candidates: Vec<String> = Vec::new();
     for stanza in matching {
-        for path in &stanza.signed_by {
-            if !candidates.contains(path) {
-                candidates.push(path.clone());
+        // A source without Signed-By is authenticated by apt against the global
+        // trusted keyring (trusted.gpg + trusted.gpg.d/*), just like apt itself.
+        let paths: Vec<String> = if stanza.signed_by.is_empty() {
+            trusted_keyrings.to_vec()
+        } else {
+            stanza.signed_by.clone()
+        };
+        for path in paths {
+            if !candidates.contains(&path) {
+                candidates.push(path);
             }
         }
     }
@@ -1254,6 +1314,7 @@ fn key_status_for(
     }
 
     let mut existing = Vec::new();
+    let mut matching_paths = Vec::new();
     let mut found_any_fingerprints = false;
     let mut matches = false;
     for path in &candidates {
@@ -1271,6 +1332,9 @@ fn key_status_for(
                     .any(|declared| declared.eq_ignore_ascii_case(fingerprint))
             }) {
                 matches = true;
+                if !matching_paths.contains(path) {
+                    matching_paths.push(path.clone());
+                }
             }
         }
     }
@@ -1282,7 +1346,8 @@ fn key_status_for(
     } else {
         KeyStatus::Absent
     };
-    (status, existing)
+    let paths = if matches { matching_paths } else { existing };
+    (status, paths)
 }
 
 fn basename(path: &str) -> String {
@@ -1306,6 +1371,7 @@ fn join_unique(items: &[String]) -> String {
 fn build_report(
     feeds: &[FeedDef],
     stanzas: &[SourceStanza],
+    trusted_keyrings: &[String],
     read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> String {
     let mut out = String::new();
@@ -1325,7 +1391,8 @@ fn build_report(
             .collect();
         let present = !matching.is_empty();
         let enabled = matching.iter().any(|stanza| stanza.enabled);
-        let (key_status, key_paths) = key_status_for(feed, &matching, read_key);
+        let (key_status, key_paths) =
+            key_status_for(feed, &matching, trusted_keyrings, read_key);
 
         out.push_str(&format!(
             "{} — declared / {} / {} / {}{}\n",
@@ -1335,13 +1402,23 @@ fn build_report(
             if enabled { "enabled" } else { "disabled" },
             if feed.paid { " (paid — gated)" } else { "" }
         ));
+        let components = if feed.components.is_empty() {
+            "(none)".to_string()
+        } else {
+            feed.components.join(" ")
+        };
+        let archs = if feed.archs.is_empty() {
+            "all".to_string()
+        } else {
+            feed.archs.join(", ")
+        };
         out.push_str(&format!(
             "  {} · {} · suites {} · components {} · archs {}\n",
             if feed.paid { "paid (gated)" } else { "free" },
             feed.uri,
             feed.suites.join(" "),
-            feed.components.join(" "),
-            feed.archs.join(", ")
+            components,
+            archs
         ));
         if present {
             let files: Vec<String> = matching
@@ -1406,7 +1483,8 @@ pub fn audit() -> ExitCode {
         stanzas.extend(parse_one_line(&content, APT_SOURCES_LIST));
     }
 
-    let report = build_report(&feeds, &stanzas, &|path| fs::read(path).ok());
+    let trusted_keyrings = trusted_keyring_paths();
+    let report = build_report(&feeds, &stanzas, &trusted_keyrings, &|path| fs::read(path).ok());
     print!("{report}");
     ExitCode::SUCCESS
 }
@@ -1517,6 +1595,124 @@ key = '''
             vec!["9DC858229FC7DD38854AE2D88D81803C0EBFCD88"]
         );
         assert!(!docker.paid);
+
+        // Batch 2: the free third-party sources verified from the workstation.
+        let batch2: [(&str, &str, &[&str], &[&str], &[&str], &[&str], &[&str]); 8] = [
+            (
+                "google-chrome",
+                "https://dl.google.com/linux/chrome-stable/deb/",
+                &["stable"],
+                &["main"],
+                &["amd64"],
+                &["google-chrome-stable"],
+                &["EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"],
+            ),
+            (
+                "sublime-text",
+                "https://download.sublimetext.com/",
+                &["apt/stable/"],
+                &[],
+                &[],
+                &["sublime-text"],
+                &[
+                    "1EDDE2CDFC025D17F6DA9EC0ADAE6AD28A8F901A",
+                    "1B64279675A4299DCFC70858CA464A9A222D23D0",
+                    "EBC733B78AAB352DC773BF857FE2FA12CF6E38F2",
+                ],
+            ),
+            (
+                "vscode",
+                "https://packages.microsoft.com/repos/code",
+                &["stable"],
+                &["main"],
+                &["amd64"],
+                &["code"],
+                &["BC528686B50D79E339D3721CEB3E94ADBE1229CF"],
+            ),
+            (
+                "dbeaver",
+                "https://dbeaver.io/debs/dbeaver-ce",
+                &["/"],
+                &[],
+                &[],
+                &["dbeaver-ce"],
+                &["BDFB19F681514B43875D16FA132C13A8A330F403"],
+            ),
+            (
+                "claude-desktop",
+                "https://downloads.claude.ai/claude-desktop/apt/stable",
+                &["stable"],
+                &["main"],
+                &["amd64", "arm64"],
+                &["claude-desktop"],
+                &["31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"],
+            ),
+            (
+                "cloudflared",
+                "https://pkg.cloudflare.com/cloudflared",
+                &["any"],
+                &["main"],
+                &[],
+                &["cloudflared"],
+                &["CC94B39C77AE7342A68B89628A682D308D4E5E73"],
+            ),
+            (
+                "charm",
+                "https://repo.charm.sh/apt/",
+                &["*"],
+                &["*"],
+                &[],
+                &["glow"],
+                &["ED927B38BE981E53CA09153D03BBF595D4DFD35C"],
+            ),
+            (
+                "codelite",
+                "https://repos.codelite.org/debian/",
+                &["trixie"],
+                &["devel"],
+                &[],
+                &["codelite"],
+                &["BFFA7CB78DC3C9A1FDCEAA874BCAF464DA04009B"],
+            ),
+        ];
+        for (id, uri, suites, components, archs, packages, fingerprints) in batch2 {
+            let text = match id {
+                "google-chrome" => include_str!("../feeds/google-chrome.toml"),
+                "sublime-text" => include_str!("../feeds/sublime-text.toml"),
+                "vscode" => include_str!("../feeds/vscode.toml"),
+                "dbeaver" => include_str!("../feeds/dbeaver.toml"),
+                "claude-desktop" => include_str!("../feeds/claude-desktop.toml"),
+                "cloudflared" => include_str!("../feeds/cloudflared.toml"),
+                "charm" => include_str!("../feeds/charm.toml"),
+                "codelite" => include_str!("../feeds/codelite.toml"),
+                _ => unreachable!(),
+            };
+            let def = FeedDef::parse(text).unwrap();
+            assert_eq!(def.id, id);
+            assert_eq!(def.uri, uri);
+            assert_eq!(def.suites, suites);
+            assert_eq!(def.components, components);
+            assert_eq!(def.archs, archs);
+            assert_eq!(def.packages, packages);
+            assert_eq!(def.fingerprints, fingerprints);
+            assert!(!def.paid);
+        }
+    }
+
+    #[test]
+    fn embedded_feed_list_covers_all_committed_definitions() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("feeds");
+        let mut expected: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("toml"))
+            .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        expected.sort();
+        let defs = load_embedded().unwrap();
+        let ids: Vec<String> = defs.iter().map(|def| def.id.clone()).collect();
+        assert_eq!(ids, expected);
     }
 
     #[test]
@@ -1603,7 +1799,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             },
         ];
 
-        let matching_report = build_report(&feeds, &stanzas, &|path| {
+        let matching_report = build_report(&feeds, &stanzas, &[], &|path| {
             if path == "/etc/apt/keyrings/demo.asc" {
                 Some(SYNTHETIC_KEY.as_bytes().to_vec())
             } else {
@@ -1617,7 +1813,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
         assert!(matching_report.contains("other.sources — https://other.test/repo"));
         assert!(!matching_report.contains("demo.sources —"));
 
-        let mismatch_report = build_report(&feeds, &stanzas, &|path| {
+        let mismatch_report = build_report(&feeds, &stanzas, &[], &|path| {
             if path == "/etc/apt/keyrings/demo.asc" {
                 Some(OTHER_KEY.as_bytes().to_vec())
             } else {
@@ -1626,8 +1822,56 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
         });
         assert!(mismatch_report.contains("demo — declared / present / key-mismatch / enabled"));
 
-        let absent_key_report = build_report(&feeds, &stanzas, &|_| None);
+        let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
         assert!(absent_key_report.contains("demo — declared / present / key-absent / enabled"));
+    }
+
+    #[test]
+    fn report_uses_trusted_keyring_when_source_has_no_signed_by() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let stanzas = vec![SourceStanza {
+            file: "/etc/apt/sources.list.d/demo.list".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![],
+        }];
+        let trusted = vec!["/etc/apt/trusted.gpg.d/demo.asc".to_string()];
+        let report = build_report(&[feed], &stanzas, &trusted, &|path| {
+            if path == "/etc/apt/trusted.gpg.d/demo.asc" {
+                Some(SYNTHETIC_KEY.as_bytes().to_vec())
+            } else {
+                None
+            }
+        });
+        assert!(report.contains("demo — declared / present / key-matches / enabled"));
+        assert!(report.contains("  key: /etc/apt/trusted.gpg.d/demo.asc\n"));
+    }
+
+    #[test]
+    fn renders_flat_repo_without_components_or_archs() {
+        let sublime = FeedDef::parse(include_str!("../feeds/sublime-text.toml")).unwrap();
+        assert_eq!(
+            render_sources(
+                &sublime,
+                Path::new("/etc/apt/keyrings/pantry-sublime-text.asc")
+            ),
+            "Types: deb\n\
+URIs: https://download.sublimetext.com/\n\
+Suites: apt/stable/\n\
+Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
+        );
+        let report = build_report(
+            &[sublime],
+            &[SourceStanza {
+                file: "/etc/apt/sources.list.d/sublime-text.sources".into(),
+                uris: vec!["https://download.sublimetext.com/".into()],
+                enabled: true,
+                signed_by: vec![],
+            }],
+            &[],
+            &|_| None,
+        );
+        assert!(report.contains("components (none) · archs all"));
     }
 
     #[test]
@@ -1640,7 +1884,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             enabled: false,
             signed_by: vec![],
         }];
-        let report = build_report(&[feed], &stanzas, &|_| None);
+        let report = build_report(&[feed], &stanzas, &[], &|_| None);
         assert!(report.contains("demo — declared / present / key-absent / disabled (paid — gated)"));
     }
 
