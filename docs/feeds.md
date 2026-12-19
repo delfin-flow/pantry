@@ -93,8 +93,19 @@ Key status compares the fingerprints of the keys the matching source references 
 a source has no `Signed-By`, audit consults the global trusted keyring
 (`/etc/apt/trusted.gpg` + `/etc/apt/trusted.gpg.d/*.asc|*.gpg`) the same way apt does, and
 reports the matching key path. After the declared feeds, every present source with no
-matching definition is listed as `unmanaged`. Empty `components`/`archs` are rendered as
-`(none)` / `all` in the report.
+matching definition is listed as `unmanaged`; if an unmanaged source carries the **same
+key** as a declared feed (a vendor file next to pantry's, e.g. written by a vendor `.deb`
+install), audit marks it a duplicate and prints the removal command for the vendor copy:
+
+```
+  microsoft-edge.sources — https://packages.microsoft.com/repos/edge-stable
+    duplicate of declared feed 'microsoft-edge' (same key) — remove the vendor copy:
+    sudo rm -f /etc/apt/sources.list.d/microsoft-edge.sources /usr/share/keyrings/microsoft-edge.gpg
+```
+
+(Only keys the source names via `Signed-By` are offered for removal; a key in the global
+trusted keyring may be shared, so then only the source file is printed.) Empty
+`components`/`archs` are rendered as `(none)` / `all` in the report.
 
 Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-19, **before**
 the vendor-file retirement — all 10 declared feeds are present and key-matches, the eight
