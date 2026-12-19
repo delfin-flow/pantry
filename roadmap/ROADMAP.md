@@ -32,6 +32,7 @@ dispatcher (Soar + apt delegated, feeds audited only, `--yes`/`--dry-run`) relea
 | 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | done |
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
+| 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | open |
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 

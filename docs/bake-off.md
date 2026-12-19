@@ -45,7 +45,7 @@ apt repos (its own PR #234 says so). That, plus the read-only apt report, is pan
 | filezilla, freefilesync, processing | ✗ | vendor tarball/dir — a `static` pkg with install mapping; edge cases, evaluate individually |
 | flameshot | ✗ | AppImage inside a zip — edge; or take the deb and treat as apt |
 | tor-browser | ✗ | internal updater + proprietary terms — stays `manual` |
-| dbeaver, vscode, docker, sublime, charm, claude-desktop, cloudflared, codelite, windsurf, google-chrome, mx | n/a | **apt-feed, not Soar's domain** — this is pantry's feed layer |
+| dbeaver, vscode, docker, sublime, charm, claude-desktop, cloudflared, codelite, google-chrome, mx | n/a | **apt-feed, not Soar's domain** — this is pantry's feed layer |
 
 ## 3. What pantry must still build (the real gaps)
 

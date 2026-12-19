@@ -182,7 +182,7 @@ owning dpkg state · pantry profiles · the `script` recipe kind.
    `/development/delfin-flow/projects/README.md` → *GitHub (delfin-flow org, public)* once
    the repo exists; pending, not yet written. The throwaway test does not create it.
 4. **Feed scope** — keep the feed manager for the ~6 apt-only tools (docker, chrome,
-   codelite, windsurf, claude-desktop, charm, mx), or leave them manual.
+   codelite, claude-desktop, charm, mx), or leave them manual.
 5. ~~**Install layout**~~ — **decided 2026-11-30: Soar's default (`~/.local/share/soar`)**, no
    custom prefix; the four AppImages and the `/opt` trees (FileZilla, FreeFileSync) migrate
    one-by-one. The *verification* runs in a throwaway `/tmp` prefix so the default tree is

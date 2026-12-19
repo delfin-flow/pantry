@@ -46,6 +46,17 @@ The vendor keys were fetched once into a scratch directory and verified with
 live `/etc/apt/keyrings/docker.asc` on the workstation. Microsoft Edge's vendor indexes for
 arm64/armhf are empty, so only `amd64` is declared.
 
+### Vendor `.deb` packages that install their own apt source
+
+Some vendor packages (observed: `microsoft-edge-stable`) write their own
+`/etc/apt/sources.list.d/<vendor>.sources` + keyring in their post-install script, even
+when the package came from a pantry-managed feed. The same repository then appears twice:
+pantry's scoped file and the vendor's unmanaged one. After installing a package from a
+feed, run `pantry feeds audit` — a duplicate shows as an unmanaged source; if its key
+fingerprint matches the declared one, remove the vendor's two files so pantry stays the
+owner. (Runs when the deb is installed or reinstalled; a normal `apt update`/upgrade via
+pantry does not recreate it.)
+
 ## `pantry feeds audit` (read-only)
 
 No root, no writes, no network, exit 0 always. It parses
