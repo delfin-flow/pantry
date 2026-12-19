@@ -20,7 +20,12 @@ workstation, live Edge apply is the owner's manual step). Story 08 done — `pan
 dispatcher (Soar + apt delegated, feeds audited only, `--yes`/`--dry-run`) released as tag
 `v0.2.0` with x86_64 + aarch64 binaries; Pi (`rasptv`, aarch64 Debian 13) validated with
 `pantry status` and unsupported-package absence confirmed. Soar live verification passed
-(see `docs/index.md`).
+(see `docs/index.md`). Story 09 done — feeds batch 2: `charm`, `claude-desktop`,
+`cloudflared`, `codelite`, `dbeaver`, `google-chrome`, `sublime-text` and `vscode` declared
+in `feeds/*.toml` with live-verified fingerprints (plus migration-only `docker`); flat /
+arch-unrestricted repos supported, audit consults the trusted keyring for sources without
+`Signed-By`, released as tag `v0.3.0`. Vendor-file retirement + `pantry feeds apply` and
+revert commands are recorded in the handoff Result (operator run, no sudo in the session).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -32,7 +37,7 @@ dispatcher (Soar + apt delegated, feeds audited only, `--yes`/`--dry-run`) relea
 | 06 | Feeds: `feeds/*.toml` + `pantry feeds audit` (read-only) | `2026-12-18-06-flash-feeds-audit.md` | done |
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
-| 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | open |
+| 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | done |
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
