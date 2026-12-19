@@ -1438,7 +1438,9 @@ fn build_report(
         by_file.entry(stanza.file.clone()).or_default().push(stanza);
     }
     let declared_uris: Vec<String> = feeds.iter().map(|feed| normalize_uri(&feed.uri)).collect();
-    let mut unmanaged = Vec::new();
+    // (basename, uris, duplicate-of-declared-feed info: (feed id, source path, key paths to remove))
+    type Duplicate = Option<(String, String, Vec<String>)>;
+    let mut unmanaged: Vec<(String, String, Duplicate)> = Vec::new();
     for (file, file_stanzas) in &by_file {
         let covered = file_stanzas.iter().any(|stanza| {
             stanza.uris.iter().any(|uri| {
@@ -1452,7 +1454,7 @@ fn build_report(
                 .iter()
                 .flat_map(|stanza| stanza.uris.iter().cloned())
                 .collect();
-            unmanaged.push((basename(file), join_unique(&uris)));
+            unmanaged.push((basename(file), join_unique(&uris), unmanaged_duplicate(file, file_stanzas, feeds, trusted_keyrings, read_key)));
         }
     }
 
@@ -1461,11 +1463,77 @@ fn build_report(
         out.push_str("unmanaged sources: none\n");
     } else {
         out.push_str(&format!("unmanaged sources ({}):\n", unmanaged.len()));
-        for (file, uris) in unmanaged {
+        for (file, uris, dup) in &unmanaged {
             out.push_str(&format!("  {file} — {uris}\n"));
+            if let Some((feed_id, source_path, key_paths)) = dup {
+                out.push_str(&format!(
+                    "    duplicate of declared feed '{feed_id}' (same key) — remove the vendor copy:\n    sudo rm -f {}{}\n",
+                    source_path,
+                    if key_paths.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {}", key_paths.join(" "))
+                    }
+                ));
+            }
         }
     }
     out
+}
+
+/// An unmanaged source that carries the same key as a declared feed is a duplicate of it
+/// (the vendor's own apt file next to pantry's, e.g. after a vendor `.deb` install).
+/// Returns `(feed id, source path, key paths to remove)` when that is the case.
+fn unmanaged_duplicate(
+    file: &str,
+    stanzas: &[&SourceStanza],
+    feeds: &[FeedDef],
+    trusted_keyrings: &[String],
+    read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Option<(String, String, Vec<String>)> {
+    let mut key_paths: Vec<String> = Vec::new();
+    let mut explicit = false;
+    for stanza in stanzas {
+        let paths: &[String] = if stanza.signed_by.is_empty() {
+            trusted_keyrings
+        } else {
+            explicit = true;
+            &stanza.signed_by
+        };
+        for path in paths {
+            if !key_paths.contains(path) {
+                key_paths.push(path.clone());
+            }
+        }
+    }
+    let mut found_feed: Option<String> = None;
+    'feeds: for feed in feeds {
+        for path in &key_paths {
+            let Some(bytes) = read_key(path) else { continue };
+            let Ok(found) = pgp::fingerprints(&bytes) else { continue };
+            if found.iter().any(|fingerprint| {
+                feed.fingerprints
+                    .iter()
+                    .any(|declared| declared.eq_ignore_ascii_case(fingerprint))
+            }) {
+                found_feed = Some(feed.id.clone());
+                break 'feeds;
+            }
+        }
+    }
+    let feed_id = found_feed?;
+    // Only remove keys the source itself names (Signed-By); a key in the global trusted
+    // keyring may be shared — then only the source file is removed.
+    let rm_keys: Vec<String> = if explicit {
+        key_paths
+            .iter()
+            .filter(|path| read_key(path).is_some())
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some((feed_id, file.to_string(), rm_keys))
 }
 
 /// `pantry feeds audit`: read-only, no root, exit 0 always.
@@ -1824,6 +1892,28 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
         assert!(absent_key_report.contains("demo — declared / present / key-absent / enabled"));
+    }
+
+    #[test]
+    fn report_flags_unmanaged_duplicate_by_key_and_prints_removal() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let stanzas = vec![SourceStanza {
+            file: "/etc/apt/sources.list.d/demo-vendor.sources".into(),
+            uris: vec!["https://vendor.test/repo".into()],
+            enabled: true,
+            signed_by: vec!["/usr/share/keyrings/demo.gpg".into()],
+        }];
+        let report = build_report(&[feed], &stanzas, &[], &|path| {
+            if path == "/usr/share/keyrings/demo.gpg" {
+                Some(SYNTHETIC_KEY.as_bytes().to_vec())
+            } else {
+                None
+            }
+        });
+        assert!(report.contains("duplicate of declared feed 'demo'"));
+        assert!(report.contains(
+            "sudo rm -f /etc/apt/sources.list.d/demo-vendor.sources /usr/share/keyrings/demo.gpg"
+        ));
     }
 
     #[test]
