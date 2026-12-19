@@ -100,9 +100,12 @@ No root, no writes, no network, exit 0 always. It parses
 `/etc/apt/sources.list`, and for each declared feed prints:
 
 ```
-<id> — present|not present · key-matches|key-mismatch|key-absent · enabled|disabled
-  <uri> · suites <…> · components <…> · archs <…>
+<id> — <uri> · suites <…> · components <…> · archs <…> [— anomaly list]
 ```
+
+One line per feed: the declaration (URI, suites, components, archs). Only anomalies are
+appended — `not present`, `key-mismatch`/`key-absent`, `disabled`, `paid (gated)`; a healthy
+feed prints the line alone.
 
 Key status compares the fingerprints of the keys the matching source references through
 `Signed-By` (and `/etc/apt/keyrings/pantry-<id>.asc`) with the declared trust anchors. When

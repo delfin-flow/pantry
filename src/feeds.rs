@@ -1375,10 +1375,6 @@ fn build_report(
     read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> String {
     let mut out = String::new();
-    out.push_str(&format!(
-        "pantry feeds audit — {} declared feed(s)\n\n",
-        feeds.len()
-    ));
     if feeds.is_empty() {
         out.push_str("(no feed definitions)\n");
     }
@@ -1394,14 +1390,6 @@ fn build_report(
         let (key_status, _key_paths) =
             key_status_for(feed, &matching, trusted_keyrings, read_key);
 
-        out.push_str(&format!(
-            "{} — {} · {} · {}{}\n",
-            feed.id,
-            if present { "present" } else { "not present" },
-            key_status.as_str(),
-            if enabled { "enabled" } else { "disabled" },
-            if feed.paid { " · paid (gated)" } else { "" }
-        ));
         let components = if feed.components.is_empty() {
             "(none)".to_string()
         } else {
@@ -1413,12 +1401,31 @@ fn build_report(
             feed.archs.join(", ")
         };
         out.push_str(&format!(
-            "  {} · suites {} · components {} · archs {}\n",
+            "{} — {} · suites {} · components {} · archs {}",
+            feed.id,
             feed.uri,
             feed.suites.join(" "),
             components,
             archs
         ));
+        // Only anomalies are appended; a healthy feed prints the line alone.
+        let mut notes: Vec<String> = Vec::new();
+        if !present {
+            notes.push("not present".into());
+        }
+        if key_status.as_str() != "key-matches" {
+            notes.push(key_status.as_str().into());
+        }
+        if present && !enabled {
+            notes.push("disabled".into());
+        }
+        if feed.paid {
+            notes.push("paid (gated)".into());
+        }
+        if !notes.is_empty() {
+            out.push_str(&format!(" — {}", notes.join(", ")));
+        }
+        out.push('\n');
     }
 
     // Group all source stanzas by file; a file with any declared URI is covered.
@@ -1966,9 +1973,9 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(matching_report.contains("demo — present · key-matches · enabled"));
+        assert!(matching_report.contains("demo — https://example.test/repo · suites stable · components main · archs amd64, arm64\n"));
         assert!(matching_report
-            .contains("absent-feed — not present · key-absent · disabled"));
+            .contains("absent-feed — https://absent.test/repo · suites stable · components main · archs amd64, arm64 — not present, key-absent"));
         assert!(matching_report.contains("unmanaged sources (1):"));
         assert!(matching_report.contains("other.sources — https://other.test/repo"));
         assert!(!matching_report.contains("demo.sources —"));
@@ -1980,10 +1987,10 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(mismatch_report.contains("demo — present · key-mismatch · enabled"));
+        assert!(mismatch_report.contains("demo — https://example.test/repo · suites stable · components main · archs amd64, arm64 — key-mismatch"));
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
-        assert!(absent_key_report.contains("demo — present · key-absent · enabled"));
+        assert!(absent_key_report.contains("demo — https://example.test/repo · suites stable · components main · archs amd64, arm64 — key-absent"));
     }
 
     #[test]
@@ -2081,7 +2088,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(report.contains("demo — present · key-matches · enabled"));
+        assert!(report.contains("demo — https://example.test/repo · suites stable · components main · archs amd64, arm64\n"));
     }
 
     #[test]
@@ -2122,7 +2129,7 @@ Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
             signed_by: vec![],
         }];
         let report = build_report(&[feed], &stanzas, &[], &|_| None);
-        assert!(report.contains("demo — present · key-absent · disabled · paid (gated)"));
+        assert!(report.contains("demo — https://example.test/repo · suites stable · components main · archs amd64, arm64 — key-absent, disabled, paid (gated)"));
     }
 
     fn temp_dir(label: &str) -> PathBuf {
