@@ -55,7 +55,7 @@ fn print_health_warnings(args: &[String]) {
     }
     eprintln!("pantry: self-check — {} issue(s):", warnings.len());
     for warning in warnings {
-        eprintln!("  {warning}");
+        eprintln!("{warning}");
     }
 }
 

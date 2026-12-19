@@ -1,48 +1,30 @@
-# pantry feeds audit — x86_64 workstation (2026-12-19), BEFORE the vendor-file retirement
-# (vendor source files are still present; pantry-managed files are not yet written for the 9 feeds below except microsoft-edge)
+# pantry feeds audit — sample from the x86_64 workstation (2026-12-19)
+# All 10 feeds declared; the eight batch-2 vendors + Docker still through their vendor files
+# (migration pending), Microsoft Edge through its pantry-managed file.
 
+$ pantry feeds audit
 pantry feeds audit — 10 declared feed(s)
 
-charm — declared / present / key-matches / enabled
-  free · https://repo.charm.sh/apt/ · suites * · components * · archs all
-  source: charm.list
-  key: /etc/apt/keyrings/charm.gpg
-claude-desktop — declared / present / key-matches / enabled
-  free · https://downloads.claude.ai/claude-desktop/apt/stable · suites stable · components main · archs amd64, arm64
-  source: claude-desktop.list
-  key: /usr/share/keyrings/claude-desktop-archive-keyring.asc
-cloudflared — declared / present / key-matches / enabled
-  free · https://pkg.cloudflare.com/cloudflared · suites any · components main · archs all
-  source: cloudflared.list
-  key: /usr/share/keyrings/cloudflare-main.gpg
-codelite — declared / present / key-matches / enabled
-  free · https://repos.codelite.org/debian/ · suites trixie · components devel · archs all
-  source: codelite.list
-  key: /etc/apt/trusted.gpg.d/codelite-repo-key.asc
-dbeaver — declared / present / key-matches / enabled
-  free · https://dbeaver.io/debs/dbeaver-ce · suites / · components (none) · archs all
-  source: dbeaver.list
-  key: /usr/share/keyrings/dbeaver.gpg.key
-docker — declared / present / key-matches / enabled
-  free · https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
-  source: docker.sources
-  key: /etc/apt/keyrings/docker.asc
-google-chrome — declared / present / key-matches / enabled
-  free · https://dl.google.com/linux/chrome-stable/deb/ · suites stable · components main · archs amd64
-  source: google-chrome.sources
-  key: /usr/share/keyrings/google-chrome.gpg
-microsoft-edge — declared / present / key-matches / enabled
-  free · https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
-  source: pantry-microsoft-edge.sources
-  key: /etc/apt/keyrings/pantry-microsoft-edge.asc
-sublime-text — declared / present / key-matches / enabled
-  free · https://download.sublimetext.com/ · suites apt/stable/ · components (none) · archs all
-  source: sublime-text.sources
-  key: /etc/apt/keyrings/sublimehq-pub.asc
-vscode — declared / present / key-matches / enabled
-  free · https://packages.microsoft.com/repos/code · suites stable · components main · archs amd64
-  source: vscode.list
-  key: /usr/share/keyrings/microsoft.gpg
+charm — present · key-matches · enabled
+  https://repo.charm.sh/apt/ · suites * · components * · archs all
+claude-desktop — present · key-matches · enabled
+  https://downloads.claude.ai/claude-desktop/apt/stable · suites stable · components main · archs amd64, arm64
+cloudflared — present · key-matches · enabled
+  https://pkg.cloudflare.com/cloudflared · suites any · components main · archs all
+codelite — present · key-matches · enabled
+  https://repos.codelite.org/debian/ · suites trixie · components devel · archs all
+dbeaver — present · key-matches · enabled
+  https://dbeaver.io/debs/dbeaver-ce · suites / · components (none) · archs all
+docker — present · key-matches · enabled
+  https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
+google-chrome — present · key-matches · enabled
+  https://dl.google.com/linux/chrome-stable/deb/ · suites stable · components main · archs amd64
+microsoft-edge — present · key-matches · enabled
+  https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
+sublime-text — present · key-matches · enabled
+  https://download.sublimetext.com/ · suites apt/stable/ · components (none) · archs all
+vscode — present · key-matches · enabled
+  https://packages.microsoft.com/repos/code · suites stable · components main · archs amd64
 
 unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/

@@ -1,4 +1,4 @@
-# pantry status — sample from the x86_64 workstation (2026-12-18)
+# pantry status — sample from the x86_64 workstation (2026-12-19)
 
 $ pantry status
 pantry status — mymx (x86_64-linux)
@@ -8,9 +8,9 @@ Soar (release-assets)
   updates: 0
 
 apt (native)
-  installed: 2616 (dpkg)
-  upgradable: 139
-    claude-desktop 6.28899.6 -> 19.39161.1
+  installed: 2617 (dpkg)
+  upgradable: 142
+    claude-desktop 6.28899.6 -> 19.39161.4
     cli-shell-utils 0.4.2+10mx25 -> 0.4.11mx25
     cloudflared 2026.11.2 -> 2026.12.2
     code 1.148.0-1795526052 -> 1.151.0-1797318014
@@ -25,8 +25,9 @@ apt (native)
     dbus 1.16.2-2 -> 1.16.6-0+deb13u1
     ddm-mx 26.11.1 -> 26.11.2
     docker-ce-cli 5:29.10.1-1~debian.13~trixie -> 5:29.10.2-1~debian.13~trixie
-    … 124 more (run `apt list --upgradable`)
+    … 127 more (run `apt list --upgradable`)
 
 Feeds (third-party apt sources)
-  definitions: 2
-  managed: 0
+  definitions: 10
+  managed: 1
+  managed sources: pantry-microsoft-edge

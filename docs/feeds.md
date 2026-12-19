@@ -100,7 +100,8 @@ No root, no writes, no network, exit 0 always. It parses
 `/etc/apt/sources.list`, and for each declared feed prints:
 
 ```
-<id> — declared / present|not present / key-matches|key-mismatch|key-absent / enabled|disabled
+<id> — present|not present · key-matches|key-mismatch|key-absent · enabled|disabled
+  <uri> · suites <…> · components <…> · archs <…>
 ```
 
 Key status compares the fingerprints of the keys the matching source references through

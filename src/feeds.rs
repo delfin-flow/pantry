@@ -1391,16 +1391,16 @@ fn build_report(
             .collect();
         let present = !matching.is_empty();
         let enabled = matching.iter().any(|stanza| stanza.enabled);
-        let (key_status, key_paths) =
+        let (key_status, _key_paths) =
             key_status_for(feed, &matching, trusted_keyrings, read_key);
 
         out.push_str(&format!(
-            "{} — declared / {} / {} / {}{}\n",
+            "{} — {} · {} · {}{}\n",
             feed.id,
             if present { "present" } else { "not present" },
             key_status.as_str(),
             if enabled { "enabled" } else { "disabled" },
-            if feed.paid { " (paid — gated)" } else { "" }
+            if feed.paid { " · paid (gated)" } else { "" }
         ));
         let components = if feed.components.is_empty() {
             "(none)".to_string()
@@ -1413,23 +1413,12 @@ fn build_report(
             feed.archs.join(", ")
         };
         out.push_str(&format!(
-            "  {} · {} · suites {} · components {} · archs {}\n",
-            if feed.paid { "paid (gated)" } else { "free" },
+            "  {} · suites {} · components {} · archs {}\n",
             feed.uri,
             feed.suites.join(" "),
             components,
             archs
         ));
-        if present {
-            let files: Vec<String> = matching
-                .iter()
-                .map(|stanza| basename(&stanza.file))
-                .collect();
-            out.push_str(&format!("  source: {}\n", join_unique(&files)));
-        }
-        if !key_paths.is_empty() {
-            out.push_str(&format!("  key: {}\n", join_unique(&key_paths)));
-        }
     }
 
     // Group all source stanzas by file; a file with any declared URI is covered.
@@ -1584,16 +1573,12 @@ fn build_health_warnings(
             })
         });
         if !covered {
-            if let Some((feed_id, source_path, key_paths)) =
+            if let Some((feed_id, source_path, _key_paths)) =
                 unmanaged_duplicate(file, file_stanzas, feeds, trusted_keyrings, read_key)
             {
-                let mut rm = source_path;
-                if !key_paths.is_empty() {
-                    rm.push(' ');
-                    rm.push_str(&key_paths.join(" "));
-                }
                 warnings.push(format!(
-                    "feed '{feed_id}': duplicate vendor source — remove it: sudo rm -f {rm}"
+                    "  {feed_id} — {} (duplicate)",
+                    basename(&source_path)
                 ));
             }
         }
@@ -1628,15 +1613,13 @@ fn build_health_warnings(
                 .unwrap_or(false);
             if !key_ok {
                 warnings.push(format!(
-                    "feed '{}': pantry-managed source present but its key {} is missing or does not match the declared fingerprint — pantry cannot manage it; re-apply: sudo pantry feeds apply {}",
-                    feed.id,
-                    pantry_key.display(),
+                    "  {} — pantry cannot manage (key missing or mismatch)",
                     feed.id
                 ));
             }
         } else if !present_files.is_empty() {
             warnings.push(format!(
-                "feed '{}': active source is the vendor file ({}) — not pantry-managed; `pantry feeds audit` prints the migration command",
+                "  {} — {}",
                 feed.id,
                 present_files.join(", ")
             ));
@@ -1983,9 +1966,9 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(matching_report.contains("demo — declared / present / key-matches / enabled"));
+        assert!(matching_report.contains("demo — present · key-matches · enabled"));
         assert!(matching_report
-            .contains("absent-feed — declared / not present / key-absent / disabled"));
+            .contains("absent-feed — not present · key-absent · disabled"));
         assert!(matching_report.contains("unmanaged sources (1):"));
         assert!(matching_report.contains("other.sources — https://other.test/repo"));
         assert!(!matching_report.contains("demo.sources —"));
@@ -1997,10 +1980,10 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(mismatch_report.contains("demo — declared / present / key-mismatch / enabled"));
+        assert!(mismatch_report.contains("demo — present · key-mismatch · enabled"));
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
-        assert!(absent_key_report.contains("demo — declared / present / key-absent / enabled"));
+        assert!(absent_key_report.contains("demo — present · key-absent · enabled"));
     }
 
     #[test]
@@ -2020,7 +2003,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             signed_by: vec![],
         }];
         let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
-        assert!(w.iter().any(|x| x.contains("active source is the vendor file (vendor.sources)")));
+        assert!(w.iter().any(|x| x.contains("demo — vendor.sources")));
 
         // pantry source present, key missing -> pantry cannot manage it
         std::fs::write(sources_dir.join("pantry-demo.sources"), "Types: deb\n").unwrap();
@@ -2031,7 +2014,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             signed_by: vec![keyring_dir.join("pantry-demo.asc").display().to_string()],
         }];
         let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
-        assert!(w.iter().any(|x| x.contains("pantry-managed source present but its key") && x.contains("pantry cannot manage it")));
+        assert!(w.iter().any(|x| x.contains("pantry cannot manage")));
 
         // duplicate vendor file by key (different URI)
         let stanzas = vec![SourceStanza {
@@ -2054,10 +2037,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             &sources_dir,
             &keyring_dir,
         );
-        assert!(w.iter().any(|x| {
-            x.contains("duplicate vendor source")
-                && x.contains("sudo rm -f /etc/apt/sources.list.d/vendor-dup.sources /usr/share/keyrings/demo.gpg")
-        }));
+        assert!(w.iter().any(|x| x.contains("duplicate")));
 
         std::fs::remove_dir_all(&tmp).ok();
     }
@@ -2101,8 +2081,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(report.contains("demo — declared / present / key-matches / enabled"));
-        assert!(report.contains("  key: /etc/apt/trusted.gpg.d/demo.asc\n"));
+        assert!(report.contains("demo — present · key-matches · enabled"));
     }
 
     #[test]
@@ -2143,7 +2122,7 @@ Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
             signed_by: vec![],
         }];
         let report = build_report(&[feed], &stanzas, &[], &|_| None);
-        assert!(report.contains("demo — declared / present / key-absent / disabled (paid — gated)"));
+        assert!(report.contains("demo — present · key-absent · disabled · paid (gated)"));
     }
 
     fn temp_dir(label: &str) -> PathBuf {
