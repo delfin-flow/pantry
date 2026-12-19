@@ -1,19 +1,18 @@
 # pantry feeds apply/remove — dry-run sample from the x86_64 workstation (2026-12-18)
-# No files under /etc were written and apt-get update was not run in this run.
 
 $ pantry feeds apply microsoft-edge --dry-run
-pantry feeds apply microsoft-edge (dry-run) — nothing written, apt-get update not run
 
 → /etc/apt/sources.list.d/pantry-microsoft-edge.sources (would write):
----
+
 Types: deb
 URIs: https://packages.microsoft.com/repos/edge
 Suites: stable
 Components: main
 Architectures: amd64
 Signed-By: /etc/apt/keyrings/pantry-microsoft-edge.asc
----
+
 → /etc/apt/keyrings/pantry-microsoft-edge.asc (would write: 975 bytes, key BC528686B50D79E339D3721CEB3E94ADBE1229CF)
+
 next:
   sudo apt update
   sudo apt install microsoft-edge-stable

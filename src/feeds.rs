@@ -1033,17 +1033,18 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let key_content = key_file_content(&feed.key);
 
     if dry_run {
-        println!(
-            "pantry feeds apply {} (dry-run) — nothing written, apt-get update not run",
-            feed.id
-        );
         if feed.paid {
-            println!("  paid feed: explicitly allowed via --allow-paid");
+            println!("paid feed: explicitly allowed via --allow-paid");
         }
-        println!("\n→ {} (would write):\n---", sources_path.display());
+        println!("\n→ {} (would write):\n", sources_path.display());
         print!("{sources_content}");
-        println!("---\n→ {} (would write: {} bytes, key {})", key_path.display(), key_content.len(), feed.fingerprints.join(", "));
-        println!("next:");
+        println!(
+            "\n→ {} (would write: {} bytes, key {})",
+            key_path.display(),
+            key_content.len(),
+            feed.fingerprints.join(", ")
+        );
+        println!("\nnext:");
         println!("  sudo apt update");
         if feed.packages.is_empty() {
             println!("  # then install your packages with `sudo apt install <package>`");

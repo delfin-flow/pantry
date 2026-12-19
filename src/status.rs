@@ -220,7 +220,7 @@ fn apt_section() -> bool {
 fn feeds_section() {
     println!("Feeds (third-party apt sources)");
     match crate::feeds::load_definitions() {
-        Ok(defs) => println!("  definitions: {} (feeds/*.toml)", defs.len()),
+        Ok(defs) => println!("  definitions: {}", defs.len()),
         Err(err) => println!("  definitions: unavailable ({err})"),
     }
 
@@ -230,16 +230,9 @@ fn feeds_section() {
         return;
     }
 
-    println!(
-        "  managed: {} (pantry-*.sources), unmanaged: {}",
-        state.managed.len(),
-        state.unmanaged.len()
-    );
+    println!("  managed: {}", state.managed.len());
     if !state.managed.is_empty() {
         println!("  managed sources: {}", join_names(&state.managed));
-    }
-    if !state.unmanaged.is_empty() {
-        println!("  unmanaged sources: {}", join_names(&state.unmanaged));
     }
 }
 

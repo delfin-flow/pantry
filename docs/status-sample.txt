@@ -28,6 +28,5 @@ apt (native)
     … 124 more (run `apt list --upgradable`)
 
 Feeds (third-party apt sources)
-  definitions: 2 (feeds/*.toml)
-  managed: 0 (pantry-*.sources), unmanaged: 5
-  unmanaged sources: debian, docker, google-chrome, mx, sublime-text
+  definitions: 2
+  managed: 0

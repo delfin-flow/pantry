@@ -20,8 +20,6 @@ the previous version intact, and `soar remove` removing only its own links. Noth
 written outside the prefix; the prefix was removed. (Recorded in `~/Apps/cleaning.md` on the
 workstation.)
 
-Second arm device on the desk: **Raspberry Pi Zero 2 W** (quad-core aarch64, 512 MB RAM) — recorded 2026-12-18, not yet exercised. `rasptv-headless` (192.168.0.96) is powered off — expected.
-
 Pi validation (2026-12-18, story 08): `rasptv` (Raspberry Pi 4 Model B, `aarch64`, Debian
 GNU/Linux 13 trixie — not Raspberry Pi OS as previously assumed) pulled the repo to
 `/development/pantry` and ran the `pantry-aarch64-linux` v0.2.0 release binary (sha256 OK):
