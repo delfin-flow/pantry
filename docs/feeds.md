@@ -82,11 +82,11 @@ matches; Microsoft Edge is declared/absent; 11 other sources are unmanaged).
 - Existing target files are copied to a backup directory with a `MANIFEST.txt` before being
   overwritten (`PANTRY_BACKUP_DIR` overrides the default
   `/var/backups/pantry/feeds-<epoch>`), and the revert command is printed.
-- Runs `apt-get update` and reports its full output/exit status. On failure the feed files
-  are left in place and pantry notes the dual-key rotation window: a vendor key rotation
-  fails closed until the new fingerprint is reviewed in `feeds/<id>.toml`.
-- The printed revert line is always the short form `sudo pantry feeds remove <id>`; the
-  backup manifest path is printed separately.
+- Never runs apt: after writing the two files it prints the next steps — `sudo apt update`,
+  `sudo apt install <packages>`, and the short revert line `sudo pantry feeds remove <id>`
+  (the backup manifest path is printed separately). The dual-key rotation window is still
+  real: a vendor key rotation makes the owner's `apt update` fail closed until the new
+  fingerprint is reviewed in `feeds/<id>.toml`.
 
 `remove <id> [--dry-run]`: deletes **only** `pantry-<id>.sources` and `pantry-<id>.asc`
 (backing up existing files first, with a manifest and restore command). Other files such as

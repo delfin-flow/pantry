@@ -14,7 +14,7 @@ Usage:
   pantry status                    Read-only report for all three channels
   pantry feeds audit               Read-only report of declared/present apt feeds
   pantry feeds apply <id> [--dry-run] [--allow-paid]
-                                   Write the scoped .sources + key, run apt-get update
+                                   Write the scoped .sources + key; print the next steps
   pantry feeds remove <id> [--dry-run]
                                    Delete only pantry's two files (packages stay)
   pantry upgrade [--yes] [--dry-run]

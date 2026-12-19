@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::pgp;
@@ -979,8 +979,9 @@ fn revert_remove_command(backups: &Backups) -> String {
 }
 
 /// `pantry feeds apply <id> [--dry-run] [--allow-paid]`.
-/// Writes the two scoped files, then runs `apt-get update` (result reported,
-/// failures never hidden). `--dry-run` prints contents and commands only.
+/// Writes the two scoped files and prints the next steps (`sudo apt update`,
+/// `sudo apt install …`); it never runs apt itself. `--dry-run` prints the same
+/// without writing anything.
 pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let feeds = match load_definitions() {
         Ok(feeds) => feeds,
@@ -1079,39 +1080,15 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     if let Some(root) = &backups.root {
         println!("  backup manifest: {}/MANIFEST.txt", root.display());
     }
-    println!("revert: sudo pantry feeds remove {}", feed.id);
-    println!("\nrunning: apt-get update");
-
-    match Command::new("apt-get").arg("update").output() {
-        Ok(output) => {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            if !stdout.is_empty() {
-                print!("{stdout}");
-            }
-            if !stderr.is_empty() {
-                eprint!("{stderr}");
-            }
-            if output.status.success() {
-                println!("apt-get update: ok");
-                ExitCode::SUCCESS
-            } else {
-                eprintln!(
-                    "apt-get update: FAILED ({}) — the feed files were left in place; see output above",
-                    output.status
-                );
-                eprintln!(
-                    "note: if the vendor rotated its signing key before feeds/{}.toml was reviewed, the new fingerprint is not declared yet and apt fails closed (dual-key rotation window).",
-                    feed.id
-                );
-                ExitCode::from(1)
-            }
-        }
-        Err(err) => {
-            eprintln!("apt-get update: could not run: {err}");
-            ExitCode::from(1)
-        }
+    println!("\nnext:");
+    println!("  sudo apt update");
+    if feed.packages.is_empty() {
+        println!("  # then install your packages with `sudo apt install <package>`");
+    } else {
+        println!("  sudo apt install {}", feed.packages.join(" "));
     }
+    println!("revert: sudo pantry feeds remove {}", feed.id);
+    ExitCode::SUCCESS
 }
 
 #[derive(Debug)]
