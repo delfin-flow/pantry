@@ -78,6 +78,21 @@ fingerprint matches the declared one, remove the vendor's two files so pantry st
 owner. (Runs when the deb is installed or reinstalled; a normal `apt update`/upgrade via
 pantry does not recreate it.)
 
+## Self-check on every command
+
+Every pantry command except `--help`/`--version` and `feeds audit` (which prints the full
+report) runs a read-only self-check and writes warnings to stderr:
+
+- **duplicate vendor source** — an unmanaged source carrying a declared feed's key (the
+  vendor file a vendor `.deb` installs): prints the `sudo rm -f` command for the vendor copy;
+- **pantry cannot manage `<id>`** — `/etc/apt/sources.list.d/pantry-<id>.sources` exists but
+  `/etc/apt/keyrings/pantry-<id>.asc` is missing or its fingerprint does not match the
+  declared trust anchor;
+- **vendor-managed** — the feed is declared and present, but the active source is the
+  vendor's own file, not pantry's (migration pending).
+
+Warnings never change the exit code.
+
 ## `pantry feeds audit` (read-only)
 
 No root, no writes, no network, exit 0 always. It parses

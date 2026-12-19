@@ -1536,6 +1536,115 @@ fn unmanaged_duplicate(
     Some((feed_id, file.to_string(), rm_keys))
 }
 
+/// Self-health warnings, run by every pantry command (stderr; never fatal).
+/// Reports feed problems that mean pantry cannot manage a declared feed, or that a
+/// vendor source duplicates one by key (the vendor file written by a vendor .deb).
+pub fn health_warnings() -> Vec<String> {
+    let feeds = match load_definitions() {
+        Ok(feeds) => feeds,
+        Err(err) => return vec![format!("feeds: definitions unavailable: {err}")],
+    };
+    let mut stanzas = scan_sources(Path::new(APT_SOURCES_DIR));
+    if let Ok(content) = fs::read_to_string(APT_SOURCES_LIST) {
+        stanzas.extend(parse_one_line(&content, APT_SOURCES_LIST));
+    }
+    let trusted_keyrings = trusted_keyring_paths();
+    build_health_warnings(
+        &feeds,
+        &stanzas,
+        &trusted_keyrings,
+        &|path| fs::read(path).ok(),
+        Path::new(APT_SOURCES_DIR),
+        Path::new(PANTRY_KEYRING_DIR),
+    )
+}
+
+fn build_health_warnings(
+    feeds: &[FeedDef],
+    stanzas: &[SourceStanza],
+    trusted_keyrings: &[String],
+    read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
+    sources_dir: &Path,
+    keyring_dir: &Path,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let mut by_file: BTreeMap<String, Vec<&SourceStanza>> = BTreeMap::new();
+    for stanza in stanzas {
+        by_file.entry(stanza.file.clone()).or_default().push(stanza);
+    }
+    let declared_uris: Vec<String> = feeds.iter().map(|feed| normalize_uri(&feed.uri)).collect();
+
+    // Vendor duplicate: unmanaged source (different URI) carrying a declared feed's key.
+    for (file, file_stanzas) in &by_file {
+        let covered = file_stanzas.iter().any(|stanza| {
+            stanza.uris.iter().any(|uri| {
+                declared_uris
+                    .iter()
+                    .any(|declared| declared == &normalize_uri(uri))
+            })
+        });
+        if !covered {
+            if let Some((feed_id, source_path, key_paths)) =
+                unmanaged_duplicate(file, file_stanzas, feeds, trusted_keyrings, read_key)
+            {
+                let mut rm = source_path;
+                if !key_paths.is_empty() {
+                    rm.push(' ');
+                    rm.push_str(&key_paths.join(" "));
+                }
+                warnings.push(format!(
+                    "feed '{feed_id}': duplicate vendor source — remove it: sudo rm -f {rm}"
+                ));
+            }
+        }
+    }
+
+    for feed in feeds {
+        let pantry_src = managed_sources_path(sources_dir, &feed.id);
+        let pantry_key = managed_key_path(keyring_dir, &feed.id);
+        let feed_uri = normalize_uri(&feed.uri);
+        let present_files: Vec<String> = by_file
+            .iter()
+            .filter(|(_, sts)| {
+                sts.iter().any(|stanza| {
+                    stanza
+                        .uris
+                        .iter()
+                        .any(|uri| normalize_uri(uri) == feed_uri)
+                })
+            })
+            .map(|(file, _)| basename(file))
+            .collect();
+        if pantry_src.exists() {
+            let key_ok = read_key(&pantry_key.display().to_string())
+                .and_then(|bytes| pgp::fingerprints(&bytes).ok())
+                .map(|fps| {
+                    fps.iter().any(|fp| {
+                        feed.fingerprints
+                            .iter()
+                            .any(|declared| declared.eq_ignore_ascii_case(fp))
+                    })
+                })
+                .unwrap_or(false);
+            if !key_ok {
+                warnings.push(format!(
+                    "feed '{}': pantry-managed source present but its key {} is missing or does not match the declared fingerprint — pantry cannot manage it; re-apply: sudo pantry feeds apply {}",
+                    feed.id,
+                    pantry_key.display(),
+                    feed.id
+                ));
+            }
+        } else if !present_files.is_empty() {
+            warnings.push(format!(
+                "feed '{}': active source is the vendor file ({}) — not pantry-managed; `pantry feeds audit` prints the migration command",
+                feed.id,
+                present_files.join(", ")
+            ));
+        }
+    }
+    warnings
+}
+
 /// `pantry feeds audit`: read-only, no root, exit 0 always.
 pub fn audit() -> ExitCode {
     let feeds = match load_definitions() {
@@ -1892,6 +2001,65 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
         assert!(absent_key_report.contains("demo — declared / present / key-absent / enabled"));
+    }
+
+    #[test]
+    fn health_warnings_cover_vendor_duplicate_and_broken_key() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let tmp = std::env::temp_dir().join(format!("pantry-health-test-{}", std::process::id()));
+        let sources_dir = tmp.join("sources.list.d");
+        let keyring_dir = tmp.join("keyrings");
+        std::fs::create_dir_all(&sources_dir).unwrap();
+        std::fs::create_dir_all(&keyring_dir).unwrap();
+
+        // declared feed present via a vendor file, no pantry source / key
+        let stanzas = vec![SourceStanza {
+            file: "/etc/apt/sources.list.d/vendor.sources".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![],
+        }];
+        let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
+        assert!(w.iter().any(|x| x.contains("active source is the vendor file (vendor.sources)")));
+
+        // pantry source present, key missing -> pantry cannot manage it
+        std::fs::write(sources_dir.join("pantry-demo.sources"), "Types: deb\n").unwrap();
+        let stanzas = vec![SourceStanza {
+            file: sources_dir.join("pantry-demo.sources").display().to_string(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![keyring_dir.join("pantry-demo.asc").display().to_string()],
+        }];
+        let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
+        assert!(w.iter().any(|x| x.contains("pantry-managed source present but its key") && x.contains("pantry cannot manage it")));
+
+        // duplicate vendor file by key (different URI)
+        let stanzas = vec![SourceStanza {
+            file: "/etc/apt/sources.list.d/vendor-dup.sources".into(),
+            uris: vec!["https://vendor.test/repo".into()],
+            enabled: true,
+            signed_by: vec!["/usr/share/keyrings/demo.gpg".into()],
+        }];
+        let w = build_health_warnings(
+            &[feed.clone()],
+            &stanzas,
+            &[],
+            &|path| {
+                if path == "/usr/share/keyrings/demo.gpg" {
+                    Some(SYNTHETIC_KEY.as_bytes().to_vec())
+                } else {
+                    None
+                }
+            },
+            &sources_dir,
+            &keyring_dir,
+        );
+        assert!(w.iter().any(|x| {
+            x.contains("duplicate vendor source")
+                && x.contains("sudo rm -f /etc/apt/sources.list.d/vendor-dup.sources /usr/share/keyrings/demo.gpg")
+        }));
+
+        std::fs::remove_dir_all(&tmp).ok();
     }
 
     #[test]

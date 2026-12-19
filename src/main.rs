@@ -27,12 +27,35 @@ pantry reports and delegates; it never resolves.
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    print_health_warnings(&args);
     match dispatch(&args) {
         Ok(code) => code,
         Err(message) => {
             eprintln!("{message}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// Every pantry command except help/version and `feeds audit` (which prints its own
+/// full report) runs the read-only self-check and reports feed problems on stderr.
+fn print_health_warnings(args: &[String]) {
+    let skip = match args.first().map(String::as_str) {
+        None => true,
+        Some("--help") | Some("-h") | Some("help") | Some("--version") | Some("-V") => true,
+        Some("feeds") if args.get(1).map(String::as_str) == Some("audit") => true,
+        _ => false,
+    };
+    if skip {
+        return;
+    }
+    let warnings = feeds::health_warnings();
+    if warnings.is_empty() {
+        return;
+    }
+    eprintln!("pantry: self-check — {} issue(s):", warnings.len());
+    for warning in warnings {
+        eprintln!("  {warning}");
     }
 }
 
