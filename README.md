@@ -26,9 +26,14 @@ Grab the static binary for your architecture from the [latest release](https://g
 
 ## Current state
 
-Bootstrapped 2026-12-18: repo created (public, `delfin-flow/pantry`), BSD-3-Clause, signed
-Soar channel and feeds live, and the Rust `pantry` CLI has `status`, `upgrade` and `feeds`
-(`v0.2.0`). See the roadmap for the work order.
+Bootstrapped 2026-12-18 and shipped through `v0.3.6`: the repo is public
+(`delfin-flow/pantry`), BSD-3-Clause, with the signed Soar channel (`packages/` +
+metadata release) and the `feeds/` registry (10 declared third-party apt feeds) live.
+The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt + feeds
+report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
+revertible), and `upgrade` (delegates to Soar and apt; audits feeds only). All nine
+bootstrap stories are done; see the roadmap for the work order and the architecture
+review (`docs/architecture-review.md`) for open follow-ups.
 
 Sibling tooling that is being replaced: `~/Apps/apps.yml` + `~/Apps/apps-manage` (the
 pre-pantry registry/script).

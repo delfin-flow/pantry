@@ -6,9 +6,10 @@ Operating contract for the **pantry** repository. Read this first.
 
 **pantry** is a reporter and a thin dispatcher over three install channels — it is never a
 resolver. This repo is the **channel**: `packages/` holds soar-format definitions
-(`packages/<name>/pkg.toml` + a resolved version file) for tools soarpkgs lacks, `feeds/`
-holds apt source definitions (uri, suites, components, archs, key fingerprint + public key),
-`keys/` holds the minisign public key that signs the Soar index.
+(`packages/<name>/package.stav` + a resolved `<version>.pin.stav` file; decision 0002)
+for tools soarpkgs lacks, `feeds/` holds apt source definitions (uri, suites, components,
+archs, key fingerprint + public key), `keys/` holds the minisign public key that signs
+the Soar index.
 
 Nothing is built anywhere: upstream ships the artifacts, CI (GitHub Actions) resolves, hashes,
 audits and signs metadata. Locally only consumption runs (`soar install`, `pantry feeds apply`,
@@ -18,9 +19,10 @@ audits and signs metadata. Locally only consumption runs (`soar install`, `pantr
 
 | Need | Read |
 |---|---|
-| The design (three channels, repo layout, trust model, scope) | `docs/plan.md` |
+| The design / proposal (authoritative, one authority per layer) | `docs/plan.md` |
 | Why Soar (capability + coverage tables) | `docs/bake-off.md` |
 | Docs map | `docs/index.md` |
+| Architecture drift audit + open findings | `docs/architecture-review.md` |
 | What is done / next | `roadmap/ROADMAP.md` |
 | Decisions taken here | `decisions/INDEX.md` |
 | Work queue (handoff notes) | `handoffs/open/` → done moves to `handoffs/done/` |
@@ -51,4 +53,6 @@ audits and signs metadata. Locally only consumption runs (`soar install`, `pantr
   via a later decision, never by editing history.
 - Handoffs: `handoffs/open/YYYY-MM-DD-NN-<model>-<slug>.md` (see the `handoff` instruction);
   complete → `handoffs/done/` + `## Result`.
-- Commits: `feat (NN)`, `fix (NN)`, `chore`, `docs`.
+- Commits (decision 0004): story deliveries `feat (NN)` / `fix (NN)` with the roadmap
+  story number; non-story changes `fix:`, `style:`, `chore:`, `docs:`; handoff completion
+  `handoff: <slug> done`.

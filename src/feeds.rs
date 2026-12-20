@@ -1753,7 +1753,16 @@ key = '''
         assert!(!docker.paid);
 
         // Batch 2: the free third-party sources verified from the workstation.
-        let batch2: [(&str, &str, &[&str], &[&str], &[&str], &[&str], &[&str]); 8] = [
+        type FeedExpectation<'a> = (
+            &'a str,
+            &'a str,
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [&'a str],
+        );
+        let batch2: [FeedExpectation; 8] = [
             (
                 "google-chrome",
                 "https://dl.google.com/linux/chrome-stable/deb/",
@@ -1998,7 +2007,14 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             enabled: true,
             signed_by: vec![],
         }];
-        let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
+        let w = build_health_warnings(
+            std::slice::from_ref(&feed),
+            &stanzas,
+            &[],
+            &|_| None,
+            &sources_dir,
+            &keyring_dir,
+        );
         assert!(w.iter().any(|x| x.contains("demo — vendor.sources")));
 
         // pantry source present, key missing -> pantry cannot manage it
@@ -2009,7 +2025,14 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             enabled: true,
             signed_by: vec![keyring_dir.join("pantry-demo.asc").display().to_string()],
         }];
-        let w = build_health_warnings(&[feed.clone()], &stanzas, &[], &|_| None, &sources_dir, &keyring_dir);
+        let w = build_health_warnings(
+            std::slice::from_ref(&feed),
+            &stanzas,
+            &[],
+            &|_| None,
+            &sources_dir,
+            &keyring_dir,
+        );
         assert!(w.iter().any(|x| x.contains("pantry cannot manage")));
 
         // duplicate vendor file by key (different URI)
@@ -2020,7 +2043,7 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             signed_by: vec!["/usr/share/keyrings/demo.gpg".into()],
         }];
         let w = build_health_warnings(
-            &[feed.clone()],
+            std::slice::from_ref(&feed),
             &stanzas,
             &[],
             &|path| {
@@ -2144,10 +2167,7 @@ Components: main\n\
 Architectures: amd64 arm64\n\
 Signed-By: /etc/apt/keyrings/pantry-demo.asc\n"
         );
-        assert_eq!(
-            key_file_content(&feed.key),
-            format!("{SYNTHETIC_KEY}")
-        );
+        assert_eq!(key_file_content(&feed.key), SYNTHETIC_KEY);
         assert!(key_file_content("abc").ends_with('\n'));
     }
 

@@ -147,9 +147,6 @@ fn run_delegate(delegate: &Delegate, dry_run: bool) -> Outcome {
     }
 }
 
-const HELP_UPGRADE: &str = "\
-pantry upgrade — delegate upgrades to Soar and apt, audit the feeds\n\nUsage:\n  pantry upgrade [--yes] [--dry-run]\n\nOptions:\n  --yes, -y      pass -y to apt-get upgrade\n  --dry-run      print the plan without running anything\n";
-
 /// `pantry upgrade [--yes] [--dry-run]`.
 pub fn command(args: &[String]) -> ExitCode {
     if args
@@ -158,7 +155,7 @@ pub fn command(args: &[String]) -> ExitCode {
         .map(|arg| matches!(arg, "--help" | "-h" | "help"))
         .unwrap_or(false)
     {
-        print!("{HELP_UPGRADE}");
+        print!("{}", crate::HELP_UPGRADE);
         return ExitCode::SUCCESS;
     }
     let opts = match parse_args(args) {

@@ -26,6 +26,8 @@ in `feeds/*.toml` with live-verified fingerprints (plus migration-only `docker`)
 arch-unrestricted repos supported, audit consults the trusted keyring for sources without
 `Signed-By`, released as tag `v0.3.0`. Vendor-file retirement + `pantry feeds apply` and
 revert commands are recorded in the handoff Result (operator run, no sudo in the session).
+Story 10 opened — architectural drift review against the engineering + methodology
+workspaces, plus the fixes from the status report (`docs/architecture-review.md`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -38,6 +40,7 @@ revert commands are recorded in the handoff Result (operator run, no sudo in the
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
 | 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | done |
+| 10 | Architectural drift review + status-report fixes (`HELP_UPGRADE` wiring, README, proposal equivalence, commit grammar, docs/architecture-review.md) | `2026-12-19-10-flash-architectural-drift-review.md` | open |
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
@@ -49,6 +52,10 @@ recipe kind.
 
 - **CLI output follow-ups** (`roadmap/followups/2026-12-19-cli-output.md`): `--json` machine output for
   `status`/`feeds audit` (needs a decision: output contract first), and `--quiet`/`--verbose`.
+- **Architecture-review follow-ups** (`roadmap/followups/2026-12-19-architecture-review.md`):
+  the non-trivial findings from `docs/architecture-review.md` (upgrade feeds audit stream,
+  error/exit-code grammar mismatches, `--` separator inconsistency, CI pinning, binary-level
+  contract tests).
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.

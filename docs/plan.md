@@ -1,6 +1,6 @@
 # Pantry — final design (post-bake-off)
 
-Date: 2026-11-28 · Status: **design settled, repo bootstrapped 2026-12-18 (see `roadmap/ROADMAP.md`)** · This file and
+Date: 2026-11-28 · Status: **design settled, repo bootstrapped 2026-12-18 (see `roadmap/ROADMAP.md`); package format in §2–§3 amended by decision 0002** · This file and
 `bake-off.md` (the Soar bake-off) live in `docs/`; the pre-pantry tooling (`apps.yml`, `apps-manage`) is still in `~/Apps/`.
 
 This is the closed form of the plan. The pre-bake-off build (channel + client + CI of our
@@ -70,6 +70,11 @@ AppImages, tarballs) already built for their architectures. We consume them.
 ---
 
 ## 3. The channel repo
+
+> **Amendment (decision 0002, 2026-12-18):** the `pkg.toml` / `sbuild` tree below is
+> superseded by the current stav format — `maintainers.stav`, `packages/<name>/package.stav`,
+> `packages/<name>/<version>.pin.stav`, `interface/` — with `soar recipe …` as the tooling.
+> The design (three channels, one repo, signed index) is unchanged.
 
 One GitHub repo is the channel. It holds **facts**, never artifacts (artifacts stay on
 upstream releases and GitHub Releases; 200 MB AppImages in git make every clone pull them
