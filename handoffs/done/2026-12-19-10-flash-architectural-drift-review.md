@@ -1,6 +1,6 @@
 # Followup — fix open issues and audit pantry for architectural drift against the engineering + methodology workspaces
 
-Status: open
+Status: done
 Date: 2026-12-19
 Model: flash
 Agent/Skill: developer
@@ -134,3 +134,43 @@ verdict — *compliant / drift / justified deviation (with decision)*:
 4. Complete this note per the handoff protocol: `Status: done`, `## Result` (outcome + commit
    hashes / durable paths), `git mv` to `handoffs/done/`, roadmap row updated.
 5. Report explicitly what was not done or could not be verified offline.
+
+## Result
+
+Story 10 delivered on `main` (local only — no push, offline/low-bandwidth).
+
+**Part A fixes**
+- `HELP_UPGRADE` wired: single constant in `src/main.rs:74`, printed by `src/upgrade.rs:158`;
+  the existing `subcommand_help_is_ok` test covers `upgrade --help`.
+  `cargo clippy --offline --all-targets -- -D warnings` clean (also fixed 5 test-only lints
+  in `src/feeds.rs`); `cargo test --offline` 37 passed.
+- README refreshed in place for `v0.3.6` (43 lines); AGENTS.md corrected (`package.stav` +
+  `<version>.pin.stav` per decision 0002, proposal-equivalence pointer, commit grammar; 58
+  lines).
+- Proposal equivalence: `docs/plan.md` declared pantry's proposal equivalent in
+  `docs/index.md` and AGENTS.md; §2–§3 carry the decision-0002 amendment pointer; no
+  duplicate `proposal.md`.
+- Commit grammar: decision 0004 (story deliveries `feat (NN)`/`fix (NN)` from 10; non-story
+  changes unnumbered; handoff completion `handoff: <slug> done`).
+- Roadmap: story 10 row added and flipped to done in this handoff commit; architecture
+  follow-up file linked from Deferred.
+
+**Part B audit**
+- `docs/architecture-review.md` (indexed in `docs/index.md`): findings AR-01..AR-26, one per
+  entry with severity, evidence, verdict, proposed fix/decision. Actionable gaps queued in
+  `roadmap/followups/2026-12-19-architecture-review.md`.
+- New decisions: `decisions/0003-zero-third-party-dependencies.md`,
+  `decisions/0004-commit-grammar.md` (both indexed in `decisions/INDEX.md`).
+
+**Durable outputs / commits**
+- Work commit `b40c732` — `feat (10): status-report fixes + architectural drift audit
+  (docs/architecture-review.md)`.
+- This handoff commit — note moved to `handoffs/done/`, roadmap tick.
+
+**Not done / could not verify offline**
+- No `git push`; CI workflows read only, not executed (AR-21 is a static finding).
+- No live `pantry` run against the workstation's `/etc/apt`; sample outputs not regenerated.
+- Non-trivial audit findings left as roadmap/follow-up items per the note's scope (AR-11
+  upgrade stdout leak, AR-10 binary tests, AR-21 CI pinning, AR-12/13/16/17/18/22/25 etc.).
+- `--json`, `--quiet`, `--verbose` remain deferred in
+  `roadmap/followups/2026-12-19-cli-output.md`.

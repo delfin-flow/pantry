@@ -40,7 +40,7 @@ workspaces, plus the fixes from the status report (`docs/architecture-review.md`
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
 | 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | done |
-| 10 | Architectural drift review + status-report fixes (`HELP_UPGRADE` wiring, README, proposal equivalence, commit grammar, docs/architecture-review.md) | `2026-12-19-10-flash-architectural-drift-review.md` | open |
+| 10 | Architectural drift review + status-report fixes (`HELP_UPGRADE` wiring, README, proposal equivalence, commit grammar, docs/architecture-review.md) | `2026-12-19-10-flash-architectural-drift-review.md` | done |
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
