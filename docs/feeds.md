@@ -100,7 +100,7 @@ No root, no writes, no network, exit 0 always. It parses
 `/etc/apt/sources.list`, and for each declared feed prints:
 
 ```
-<id> — <uri> · suites <…> · components <…> · archs <…> [— anomaly list]
+<id> — suites <…> · components <…> · archs <…> · <uri> [— anomaly list]
 ```
 
 One line per feed: the declaration (URI, suites, components, archs). Only anomalies are

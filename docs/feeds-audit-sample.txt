@@ -3,16 +3,16 @@
 # Microsoft Edge through its pantry-managed file.
 
 $ pantry feeds audit
-charm — https://repo.charm.sh/apt/ · suites * · components * · archs all
-claude-desktop — https://downloads.claude.ai/claude-desktop/apt/stable · suites stable · components main · archs amd64, arm64
-cloudflared — https://pkg.cloudflare.com/cloudflared · suites any · components main · archs all
-codelite — https://repos.codelite.org/debian/ · suites trixie · components devel · archs all
-dbeaver — https://dbeaver.io/debs/dbeaver-ce · suites / · components (none) · archs all
-docker — https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
-google-chrome — https://dl.google.com/linux/chrome-stable/deb/ · suites stable · components main · archs amd64
-microsoft-edge — https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
-sublime-text — https://download.sublimetext.com/ · suites apt/stable/ · components (none) · archs all
-vscode — https://packages.microsoft.com/repos/code · suites stable · components main · archs amd64
+charm — suites * · components * · archs all · https://repo.charm.sh/apt/
+claude-desktop — suites stable · components main · archs amd64, arm64 · https://downloads.claude.ai/claude-desktop/apt/stable
+cloudflared — suites any · components main · archs all · https://pkg.cloudflare.com/cloudflared
+codelite — suites trixie · components devel · archs all · https://repos.codelite.org/debian/
+dbeaver — suites / · components (none) · archs all · https://dbeaver.io/debs/dbeaver-ce
+docker — suites trixie · components stable · archs amd64, arm64 · https://download.docker.com/linux/debian
+google-chrome — suites stable · components main · archs amd64 · https://dl.google.com/linux/chrome-stable/deb/
+microsoft-edge — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/edge
+sublime-text — suites apt/stable/ · components (none) · archs all · https://download.sublimetext.com/
+vscode — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/code
 
 unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/
