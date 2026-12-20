@@ -1015,7 +1015,7 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let feeds = match load_definitions() {
         Ok(feeds) => feeds,
         Err(err) => {
-            eprintln!("pantry feeds apply: {err}");
+            eprintln!("error: {err}");
             return ExitCode::from(1);
         }
     };
@@ -1025,14 +1025,13 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
             .map(|feed| feed.id.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        eprintln!("pantry feeds apply: unknown feed '{id}' (known: {known})");
+        eprintln!("error: unknown feed '{id}'");
+        eprintln!("hint: known feeds: {known}");
         return ExitCode::from(1);
     };
     if feed.paid && !allow_paid {
-        eprintln!(
-            "pantry feeds apply: '{}' is paid/licence-gated; pass --allow-paid to enable it explicitly",
-            feed.id
-        );
+        eprintln!("error: feed '{}' is paid/licence-gated", feed.id);
+        eprintln!("hint: pass --allow-paid to enable it explicitly");
         return ExitCode::from(1);
     }
 
@@ -1041,7 +1040,7 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let conflicts = unmanaged_conflicts(feed, sources_dir, Path::new(APT_SOURCES_LIST));
     if !conflicts.is_empty() {
         eprintln!(
-            "pantry feeds apply: refusing to write for '{}' — an existing unmanaged source already configures this feed:",
+            "error: feed '{}' is already configured by an unmanaged source:",
             feed.id
         );
         for conflict in &conflicts {
@@ -1051,9 +1050,7 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
                 join_unique(&conflict.uris)
             );
         }
-        eprintln!(
-            "  pantry will not duplicate or overwrite an unmanaged source; remove/disable it yourself first."
-        );
+        eprintln!("hint: remove or disable that source first — pantry will not overwrite it");
         return ExitCode::from(1);
     }
 
@@ -1063,8 +1060,9 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let key_content = key_file_content(&feed.key);
 
     if dry_run {
+        println!("pantry feeds apply {} (dry-run)", feed.id);
         if feed.paid {
-            println!("paid feed: explicitly allowed via --allow-paid");
+            println!("paid feed — allowed via --allow-paid");
         }
         println!("\n→ {} (would write):\n", sources_path.display());
         print!("{sources_content}");
@@ -1090,33 +1088,33 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     let backups = match backup_files(&paths, &root) {
         Ok(backups) => backups,
         Err(err) => {
-            eprintln!("pantry feeds apply: {err}");
+            eprintln!("error: {err}");
             return ExitCode::from(1);
         }
     };
     if let Err(err) = write_managed(&key_path, &key_content) {
-        eprintln!("pantry feeds apply: {err}");
+        eprintln!("error: {err}");
         return ExitCode::from(1);
     }
     if let Err(err) = write_managed(&sources_path, &sources_content) {
-        eprintln!("pantry feeds apply: {err}");
+        eprintln!("error: {err}");
         return ExitCode::from(1);
     }
 
-    println!("pantry feeds apply {} — wrote:", feed.id);
-    println!("  {}", sources_path.display());
-    println!("  {}", key_path.display());
+    eprintln!("pantry feeds apply {} — wrote:", feed.id);
+    eprintln!("  {}", sources_path.display());
+    eprintln!("  {}", key_path.display());
     if let Some(root) = &backups.root {
-        println!("  backup manifest: {}/MANIFEST.txt", root.display());
+        eprintln!("  backup manifest: {}/MANIFEST.txt", root.display());
     }
-    println!("\nnext:");
-    println!("  sudo apt update");
+    eprintln!("\nnext:");
+    eprintln!("  sudo apt update");
     if feed.packages.is_empty() {
-        println!("  # then install your packages with `sudo apt install <package>`");
+        eprintln!("  # then install your packages with `sudo apt install <package>`");
     } else {
-        println!("  sudo apt install {}", feed.packages.join(" "));
+        eprintln!("  sudo apt install {}", feed.packages.join(" "));
     }
-    println!("revert: sudo pantry feeds remove {}", feed.id);
+    eprintln!("revert: sudo pantry feeds remove {}", feed.id);
     ExitCode::SUCCESS
 }
 
@@ -1179,7 +1177,7 @@ pub(crate) fn remove_managed(
 /// Deletes only the two pantry-owned files; dpkg packages stay installed.
 pub fn remove(id: &str, dry_run: bool) -> ExitCode {
     if !valid_feed_id(id) {
-        eprintln!("pantry feeds remove: invalid feed id '{id}'");
+        eprintln!("error: invalid feed id '{id}'");
         return ExitCode::from(2);
     }
     let sources_dir = Path::new(APT_SOURCES_DIR);
@@ -1188,13 +1186,13 @@ pub fn remove(id: &str, dry_run: bool) -> ExitCode {
     let outcome = match remove_managed(sources_dir, keyring_dir, id, dry_run, &root) {
         Ok(outcome) => outcome,
         Err(err) => {
-            eprintln!("pantry feeds remove: {err}");
+            eprintln!("error: {err}");
             return ExitCode::from(1);
         }
     };
 
     if dry_run {
-        println!("pantry feeds remove {id} (dry-run) — nothing deleted");
+        println!("pantry feeds remove {id} (dry-run)");
         for path in &outcome.targets {
             if outcome.existed.contains(path) {
                 println!("  would delete {}", path.display());
@@ -1203,37 +1201,28 @@ pub fn remove(id: &str, dry_run: bool) -> ExitCode {
             }
         }
         println!(
-            "would run: rm -f {}",
-            outcome
-                .targets
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
-        println!(
             "note: dpkg packages installed from this feed are not uninstalled; they stay and simply stop receiving updates."
         );
         return ExitCode::SUCCESS;
     }
 
     if outcome.existed.is_empty() {
-        println!(
+        eprintln!(
             "pantry feeds remove {id}: nothing to remove ({} and {} are absent)",
             outcome.targets[0].display(),
             outcome.targets[1].display()
         );
     } else {
-        println!("pantry feeds remove {id} — removed:");
+        eprintln!("pantry feeds remove {id} — removed:");
         for path in &outcome.removed {
-            println!("  {}", path.display());
+            eprintln!("  {}", path.display());
         }
         if let Some(root) = &outcome.backups.root {
-            println!("  backup manifest: {}/MANIFEST.txt", root.display());
+            eprintln!("  backup manifest: {}/MANIFEST.txt", root.display());
         }
-        println!("revert: {}", revert_remove_command(&outcome.backups));
+        eprintln!("revert: {}", revert_remove_command(&outcome.backups));
     }
-    println!(
+    eprintln!(
         "note: dpkg packages installed from this feed were NOT uninstalled; they remain installed and simply stop receiving updates."
     );
     ExitCode::SUCCESS
@@ -1640,7 +1629,7 @@ pub fn audit() -> ExitCode {
     let feeds = match load_definitions() {
         Ok(feeds) => feeds,
         Err(err) => {
-            eprintln!("pantry feeds audit: {err}");
+            eprintln!("error: {err}");
             return ExitCode::SUCCESS;
         }
     };

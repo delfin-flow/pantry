@@ -1,6 +1,7 @@
-# pantry feeds apply/remove — dry-run sample from the x86_64 workstation (2026-12-18)
+# pantry feeds apply/remove — dry-run sample from the x86_64 workstation (2026-12-19)
 
 $ pantry feeds apply microsoft-edge --dry-run
+pantry feeds apply microsoft-edge (dry-run)
 
 → /etc/apt/sources.list.d/pantry-microsoft-edge.sources (would write):
 
@@ -19,11 +20,13 @@ next:
 revert: sudo pantry feeds remove microsoft-edge
 
 $ pantry feeds apply docker --dry-run
+error: feed 'docker' is already configured by an unmanaged source:
+  /etc/apt/sources.list.d/docker.sources — https://download.docker.com/linux/debian
+hint: remove or disable that source first — pantry will not overwrite it
 (exit 1)
 
 $ pantry feeds remove microsoft-edge --dry-run
-pantry feeds remove microsoft-edge (dry-run) — nothing deleted
-  absent (would skip) /etc/apt/sources.list.d/pantry-microsoft-edge.sources
-  absent (would skip) /etc/apt/keyrings/pantry-microsoft-edge.asc
-would run: rm -f /etc/apt/sources.list.d/pantry-microsoft-edge.sources /etc/apt/keyrings/pantry-microsoft-edge.asc
+pantry feeds remove microsoft-edge (dry-run)
+  would delete /etc/apt/sources.list.d/pantry-microsoft-edge.sources
+  would delete /etc/apt/keyrings/pantry-microsoft-edge.asc
 note: dpkg packages installed from this feed are not uninstalled; they stay and simply stop receiving updates.

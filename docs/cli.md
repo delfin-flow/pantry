@@ -1,0 +1,28 @@
+# CLI contract — streams, exit codes, errors, help
+
+The house rules pantry follows for its user-facing text (distilled from the CLI-output
+conventions research in the text workspace; applied here).
+
+- **stdout is the result, stderr is the status.** Reporters (`status`, `feeds audit`,
+  and the `--dry-run` plans) write their report to stdout. A live mutation (`feeds apply`,
+  `feeds remove`, `upgrade`) writes its progress and completion to stderr. A closed stdout
+  pipe ends the process quietly (no panic/backtrace).
+- **Exit codes:** `0` ok · `1` operation failed · `2` usage error. Never `126`/`127`.
+- **Errors:** `error: <what failed>: <cause>` on stderr, then `hint: <next step>`, then a
+  `usage:` line for usage errors. No trailing full stop. Unknown command → `error: unknown
+  command '<x>'` + `hint: did you mean '<y>'?` (within edit distance 2) + `hint: run 'pantry
+  --help' for the commands`.
+- **Help:** `--help`/`-h` at the root and on every subcommand (`status`, `feeds`, `feeds
+  audit|apply|remove`, `upgrade`); `--version`/`-V` prints `pantry <version>`; both exit 0,
+  side-effect free, and suppress the self-check line.
+- **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
+  `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
+- **Interactive:** no prompts, never reads stdin, never blocks. `--yes`/`-y` only affects
+  `apt-get upgrade -y`; paid feeds need an explicit `--allow-paid`.
+- **Options:** `--kebab-case`; `--` ends option parsing.
+- **Text:** ASCII only, no colour/ANSI, no icons; one record per line; anomalies only
+  (anomaly suffix on the line, healthy lines carry none); exact counts
+  (`… 124 more (run `apt list --upgradable`)`); no filler or re-assurance lines.
+
+Not implemented (follow-up): `--json` machine output for `status`/`feeds audit`, and
+`--quiet`/`--verbose` — see `roadmap/followups/2026-12-19-cli-output.md`.

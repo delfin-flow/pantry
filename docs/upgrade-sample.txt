@@ -12,28 +12,16 @@ apt-native (apt)
   would run (dry-run)
 
 Feeds (third-party apt sources — audit only; apply on request)
-pantry feeds audit — 10 declared feed(s)
-
-charm — present · key-matches · enabled
-  https://repo.charm.sh/apt/ · suites * · components * · archs all
-claude-desktop — present · key-matches · enabled
-  https://downloads.claude.ai/claude-desktop/apt/stable · suites stable · components main · archs amd64, arm64
-cloudflared — present · key-matches · enabled
-  https://pkg.cloudflare.com/cloudflared · suites any · components main · archs all
-codelite — present · key-matches · enabled
-  https://repos.codelite.org/debian/ · suites trixie · components devel · archs all
-dbeaver — present · key-matches · enabled
-  https://dbeaver.io/debs/dbeaver-ce · suites / · components (none) · archs all
-docker — present · key-matches · enabled
-  https://download.docker.com/linux/debian · suites trixie · components stable · archs amd64, arm64
-google-chrome — present · key-matches · enabled
-  https://dl.google.com/linux/chrome-stable/deb/ · suites stable · components main · archs amd64
-microsoft-edge — present · key-matches · enabled
-  https://packages.microsoft.com/repos/edge · suites stable · components main · archs amd64
-sublime-text — present · key-matches · enabled
-  https://download.sublimetext.com/ · suites apt/stable/ · components (none) · archs all
-vscode — present · key-matches · enabled
-  https://packages.microsoft.com/repos/code · suites stable · components main · archs amd64
+charm — suites * · components * · archs all · https://repo.charm.sh/apt/
+claude-desktop — suites stable · components main · archs amd64, arm64 · https://downloads.claude.ai/claude-desktop/apt/stable
+cloudflared — suites any · components main · archs all · https://pkg.cloudflare.com/cloudflared
+codelite — suites trixie · components devel · archs all · https://repos.codelite.org/debian/
+dbeaver — suites / · components (none) · archs all · https://dbeaver.io/debs/dbeaver-ce
+docker — suites trixie · components stable · archs amd64, arm64 · https://download.docker.com/linux/debian
+google-chrome — suites stable · components main · archs amd64 · https://dl.google.com/linux/chrome-stable/deb/
+microsoft-edge — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/edge
+sublime-text — suites apt/stable/ · components (none) · archs all · https://download.sublimetext.com/
+vscode — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/code
 
 unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/

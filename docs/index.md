@@ -4,6 +4,7 @@
 |---|---|
 | `plan.md` | **The design (final, closed form)** — three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. |
 | `bake-off.md` | **Why Soar** — the S0.75 bake-off: capability pass/fail, coverage of the tool list, the remaining pantry gaps, the runtime check that has since passed (2026-12-18). |
+| `cli.md` | The CLI contract — streams (stdout result / stderr status), exit codes 0/1/2, `error:`/`hint:` grammar, per-subcommand help, `--dry-run` marker, `--` separator, text rules. |
 | `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` and `apply`/`remove` semantics. |
 | `upgrade.md` | `pantry upgrade` dispatcher — which owner runs which command, `--yes`/`--dry-run`, feeds audit-only rule. |
 | `feeds-audit-sample.txt` | Sample `pantry feeds audit` report from the x86_64 workstation (2026-12-19, before vendor-file retirement) — 10 declared feeds all present/key-matches (8 batch-2 free third-party sources + Docker + Edge), only `debian`/`mx` unmanaged. |

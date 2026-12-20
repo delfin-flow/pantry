@@ -108,43 +108,63 @@ fn interpret_status(status: ExitStatus) -> Outcome {
 }
 
 fn run_delegate(delegate: &Delegate, dry_run: bool) -> Outcome {
-    println!("{}", delegate.channel);
-    println!("  command: {}", delegate.command_line());
+    // Dry-run plan is the command's result (stdout); a live run's progress is status (stderr).
+    let say = |text: String| {
+        if dry_run {
+            println!("{text}");
+        } else {
+            eprintln!("{text}");
+        }
+    };
+    say(delegate.channel.to_string());
+    say(format!("  command: {}", delegate.command_line()));
     if dry_run {
-        println!("  would run (dry-run)");
+        say("  would run (dry-run)".to_string());
         return Outcome::DryRun;
     }
 
-    println!("  running…");
+    say("  running…".to_string());
     match Command::new(delegate.program).args(&delegate.args).status() {
         Ok(status) => match interpret_status(status) {
             Outcome::Ok => {
-                println!("  result: ok");
+                say("  result: ok".to_string());
                 Outcome::Ok
             }
             Outcome::Failed(reason) => {
-                println!("  result: FAILED ({reason})");
+                say(format!("  result: FAILED ({reason})"));
                 Outcome::Failed(reason)
             }
             other => other,
         },
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            println!("  not installed — skipped");
+            say("  not installed — skipped".to_string());
             Outcome::Skipped("not installed".to_string())
         }
         Err(err) => {
-            println!("  result: FAILED ({err})");
+            say(format!("  result: FAILED ({err})"));
             Outcome::Failed(err.to_string())
         }
     }
 }
 
+const HELP_UPGRADE: &str = "\
+pantry upgrade — delegate upgrades to Soar and apt, audit the feeds\n\nUsage:\n  pantry upgrade [--yes] [--dry-run]\n\nOptions:\n  --yes, -y      pass -y to apt-get upgrade\n  --dry-run      print the plan without running anything\n";
+
 /// `pantry upgrade [--yes] [--dry-run]`.
 pub fn command(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .map(String::as_str)
+        .map(|arg| matches!(arg, "--help" | "-h" | "help"))
+        .unwrap_or(false)
+    {
+        print!("{HELP_UPGRADE}");
+        return ExitCode::SUCCESS;
+    }
     let opts = match parse_args(args) {
         Ok(opts) => opts,
         Err(message) => {
-            eprintln!("pantry upgrade: {message}");
+            eprintln!("error: {message}");
             eprintln!("usage: pantry upgrade [--yes] [--dry-run]");
             return ExitCode::from(2);
         }
@@ -153,33 +173,41 @@ pub fn command(args: &[String]) -> ExitCode {
 }
 
 pub fn run(opts: UpgradeArgs) -> ExitCode {
-    println!(
-        "pantry upgrade{} — delegating to Soar and apt (pantry never resolves)\n",
+    let say = |text: String| {
+        if opts.dry_run {
+            println!("{text}");
+        } else {
+            eprintln!("{text}");
+        }
+    };
+    say(format!(
+        "pantry upgrade{} — delegating to Soar and apt (pantry never resolves)",
         if opts.dry_run { " (dry-run)" } else { "" }
-    );
+    ));
+    say(String::new());
 
     let delegates = plan(opts.yes);
     let mut outcomes: Vec<(&Delegate, Outcome)> = Vec::new();
     for delegate in &delegates {
         let outcome = run_delegate(delegate, opts.dry_run);
         outcomes.push((delegate, outcome));
-        println!();
+        say(String::new());
     }
 
-    println!("Feeds (third-party apt sources — audit only; apply on request)");
+    say("Feeds (third-party apt sources — audit only; apply on request)".to_string());
     let _ = crate::feeds::audit();
-    println!();
+    say(String::new());
 
-    println!("Summary");
+    say("Summary".to_string());
     let mut failed = false;
     for (delegate, outcome) in &outcomes {
         if outcome.failed() {
             failed = true;
         }
-        println!("  {}: {}", delegate.channel, outcome.summary());
+        say(format!("  {}: {}", delegate.channel, outcome.summary()));
     }
-    println!("  feeds: audit only (apply explicitly with `pantry feeds apply <id>`)");
-    println!(
+    say("  feeds: audit only (apply explicitly with `pantry feeds apply <id>`)".to_string());
+    say(format!(
         "  result: {}",
         if failed {
             "FAILED (a delegate failed)"
@@ -188,7 +216,7 @@ pub fn run(opts: UpgradeArgs) -> ExitCode {
         } else {
             "ok"
         }
-    );
+    ));
 
     if failed {
         ExitCode::from(1)

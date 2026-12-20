@@ -47,6 +47,8 @@ recipe kind.
 
 ## Deferred
 
+- **CLI output follow-ups** (`roadmap/followups/2026-12-19-cli-output.md`): `--json` machine output for
+  `status`/`feeds audit` (needs a decision: output contract first), and `--quiet`/`--verbose`.
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.

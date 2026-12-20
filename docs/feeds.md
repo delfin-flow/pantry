@@ -80,11 +80,13 @@ pantry does not recreate it.)
 
 ## Self-check on every command
 
-Every pantry command except `--help`/`--version` and `feeds audit` (which prints the full
-report) runs a read-only self-check and writes warnings to stderr:
+A real command (not `--help`/`--version`, not a usage error, not `feeds audit` which prints
+the full report) ends with a one-line self-check summary on stderr when there are feed
+issues: `pantry: self-check — N feed issue(s); run 'pantry feeds audit'`. The detail and the
+removal commands are in `pantry feeds audit`. The checks are:
 
 - **duplicate vendor source** — an unmanaged source carrying a declared feed's key (the
-  vendor file a vendor `.deb` installs): prints the `sudo rm -f` command for the vendor copy;
+  vendor file a vendor `.deb` installs);
 - **pantry cannot manage `<id>`** — `/etc/apt/sources.list.d/pantry-<id>.sources` exists but
   `/etc/apt/keyrings/pantry-<id>.asc` is missing or its fingerprint does not match the
   declared trust anchor;

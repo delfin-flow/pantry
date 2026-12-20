@@ -1,6 +1,6 @@
 [package]
 name = "pantry"
-version = "0.3.5"
+version = "0.3.6"
 edition = "2021"
 description = "Thin reporter and dispatcher over Soar, apt and pantry feeds"
 license = "BSD-3-Clause"
