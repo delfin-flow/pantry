@@ -22,7 +22,7 @@
 | Determinism & offline-first (inv. 1–2) | largely compliant | AR-01, AR-02, AR-03 |
 | Type safety & parse-don't-validate (inv. 3) | drift (bounded parsers, one fragile JSON probe) | AR-04 – AR-08 |
 | Privacy & sovereignty (inv. 4–5) | compliant, recorded as decision 0003 | AR-09 |
-| Testability & contract first (inv. 6, 9) | drift — good unit contracts, no binary/E2E tests, stream + grammar mismatches | AR-10 – AR-14 |
+| Testability & contract first (inv. 6, 9) | drift — good unit contracts; binary/E2E tests and upgrade stream fixed in follow-up, grammar mismatches remain | AR-10 – AR-14 |
 | Entry before machinery (inv. 10) | compliant | AR-15 |
 | Error handling & degradation | largely compliant; partial-write + audit-exit gaps | AR-16 – AR-19 |
 | Minimalism & dependency isolation (inv. 7–8) | compliant locally; CI unpinned | AR-20, AR-21 |
@@ -94,7 +94,7 @@
 
 ## 4. Testability & contract before implementation (engineering inv. 6, 9)
 
-- **AR-10 — Medium, drift — no binary-level / end-to-end contract tests.** 37 tests
+- **AR-10 — Medium, drift (resolved in follow-up) — no binary-level / end-to-end contract tests.** *Resolved:* `tests/cli.rs` added (7 binary tests: help/version cleanliness, usage-error exit 2, feeds audit stdout + self-check exemption, dry-run apply/remove side-effect freedom, `--`, upgrade dry-run/live stream separation). Original finding: 37 tests
   (`feeds` 17, `main` 6, `status` 6, `pgp` 4, `upgrade` 4) cover parsing, rendering
   (`Signed-By` scoping, `render_sources`), removal scope (`remove_managed`), audit
   anomalies/duplicates, health warnings, key parsing and delegation plans. There is no
@@ -103,13 +103,12 @@
   dry-run side-effect freedom — is not asserted end-to-end (project structure guideline §7:
   binary/E2E tests belong in Cargo `tests/`). *Fix:* `tests/cli.rs` using
   `env!("CARGO_BIN_EXE_pantry")` with temp `PANTRY_BACKUP_DIR` / `PANTRY_FEEDS_DIR`.
-- **AR-11 — Medium, drift — live `pantry upgrade` writes the feeds audit to stdout.**
-  `upgrade::run` calls `crate::feeds::audit()` (`upgrade.rs:195`), which `print!`s the report
-  to stdout (`feeds.rs:1628-1639`). This violates `docs/cli.md:6-9`: a live mutation
-  (`upgrade`) writes progress/completion to stderr, and stdout is the result (the dry-run
-  plan is the result; the live run is not). *Fix:* render the audit to a caller-selected
-  writer (or capture the report string) and send it to stderr when live / stdout in
-  dry-run; test both streams.
+- **AR-11 — Medium, drift (resolved in follow-up) — live `pantry upgrade` wrote the feeds
+  audit to stdout.** *Resolved:* `feeds::audit_report()` returns the report and
+  `upgrade::emit_feeds_audit` sends it to stdout only in dry-run, stderr when live; covered
+  by unit + binary tests (`upgrade_live_keeps_the_feeds_audit_off_stdout`). Original
+  finding: `upgrade::run` called `crate::feeds::audit()`, which `print!`d the report to
+  stdout, violating `docs/cli.md:6-9`.
 - **AR-12 — Low, drift — the documented error grammar is not applied uniformly.**
   `docs/cli.md:11-12` promises `error: …`, then `hint: …`, then a `usage:` line for usage
   errors. In code: `status extra` prints error + hint, no usage (`main.rs:160`); missing

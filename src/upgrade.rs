@@ -5,6 +5,7 @@
 //! feed stays an explicit `pantry feeds apply <id>`. pantry never resolves
 //! versions or re-derives package state.
 
+use std::io::Write;
 use std::process::{Command, ExitCode, ExitStatus};
 
 /// Options accepted by `pantry upgrade`.
@@ -147,6 +148,16 @@ fn run_delegate(delegate: &Delegate, dry_run: bool) -> Outcome {
     }
 }
 
+/// The feeds audit is part of the dry-run plan (stdout) but progress in a live run
+/// (stderr), matching the upgrade stream contract in `docs/cli.md`.
+fn emit_feeds_audit(dry_run: bool, report: &str, out: &mut dyn Write, err: &mut dyn Write) {
+    let _ = if dry_run {
+        out.write_all(report.as_bytes())
+    } else {
+        err.write_all(report.as_bytes())
+    };
+}
+
 /// `pantry upgrade [--yes] [--dry-run]`.
 pub fn command(args: &[String]) -> ExitCode {
     if args
@@ -192,7 +203,16 @@ pub fn run(opts: UpgradeArgs) -> ExitCode {
     }
 
     say("Feeds (third-party apt sources — audit only; apply on request)".to_string());
-    let _ = crate::feeds::audit();
+    match crate::feeds::audit_report() {
+        Ok(report) => {
+            let stdout = std::io::stdout();
+            let stderr = std::io::stderr();
+            let mut out = stdout.lock();
+            let mut err = stderr.lock();
+            emit_feeds_audit(opts.dry_run, &report, &mut out, &mut err);
+        }
+        Err(err) => eprintln!("error: {err}"),
+    }
     say(String::new());
 
     say("Summary".to_string());
@@ -289,6 +309,21 @@ mod tests {
         );
         assert!(parse_args(&strings(&["--nope"])).is_err());
         assert!(parse_args(&strings(&["extra"])).is_err());
+    }
+
+    #[test]
+    fn feeds_audit_goes_to_stdout_only_in_dry_run() {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        emit_feeds_audit(true, "report\n", &mut out, &mut err);
+        assert_eq!(String::from_utf8(out).unwrap(), "report\n");
+        assert!(err.is_empty());
+
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        emit_feeds_audit(false, "report\n", &mut out, &mut err);
+        assert!(out.is_empty());
+        assert_eq!(String::from_utf8(err).unwrap(), "report\n");
     }
 
     #[test]

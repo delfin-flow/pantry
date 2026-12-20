@@ -1624,24 +1624,30 @@ fn build_health_warnings(
     warnings
 }
 
-/// `pantry feeds audit`: read-only, no root, exit 0 always.
-pub fn audit() -> ExitCode {
-    let feeds = match load_definitions() {
-        Ok(feeds) => feeds,
-        Err(err) => {
-            eprintln!("error: {err}");
-            return ExitCode::SUCCESS;
-        }
-    };
-
+/// Build the read-only `pantry feeds audit` report. The caller decides which stream
+/// the text goes to (`feeds audit` itself prints it to stdout; `upgrade` prints it to
+/// stdout only in a dry-run and to stderr in a live run).
+pub(crate) fn audit_report() -> Result<String, String> {
+    let feeds = load_definitions()?;
     let mut stanzas = scan_sources(Path::new(APT_SOURCES_DIR));
     if let Ok(content) = fs::read_to_string(APT_SOURCES_LIST) {
         stanzas.extend(parse_one_line(&content, APT_SOURCES_LIST));
     }
-
     let trusted_keyrings = trusted_keyring_paths();
-    let report = build_report(&feeds, &stanzas, &trusted_keyrings, &|path| fs::read(path).ok());
-    print!("{report}");
+    Ok(build_report(
+        &feeds,
+        &stanzas,
+        &trusted_keyrings,
+        &|path| fs::read(path).ok(),
+    ))
+}
+
+/// `pantry feeds audit`: read-only, no root, exit 0 always.
+pub fn audit() -> ExitCode {
+    match audit_report() {
+        Ok(report) => print!("{report}"),
+        Err(err) => eprintln!("error: {err}"),
+    }
     ExitCode::SUCCESS
 }
 
