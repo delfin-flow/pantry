@@ -9,6 +9,10 @@
 
 ## Done (follow-up pass)
 
+- [x] **AR-21 (Medium)** — fixed: `metadata.yaml` builds soar from nightly commit
+  `d067b33` after verifying the source archive SHA-256; `rust-toolchain.toml` pins Rust
+  1.100.1 plus both musl targets; all GitHub Actions pinned by commit SHA; runners pinned
+  to `ubuntu-24.04`/`ubuntu-24.04-arm`.
 - [x] **AR-11 (Medium)** — fixed: `feeds::audit_report()` + `upgrade::emit_feeds_audit`;
   live upgrade writes the feeds audit to stderr, dry-run to stdout; unit + binary tests.
 - [x] **AR-10 (Medium)** — fixed: `tests/cli.rs` added — 7 binary/E2E contract tests
@@ -44,14 +48,11 @@
 
 ## Queued — pick in this order
 
-1. **AR-21 (Medium)** — pin CI inputs: soar release/commit + SHA-256 verification
-   (`metadata.yaml`), `rust-toolchain.toml`, actions pinned by commit SHA. Requires network
-   at CI/PR time; not done offline.
-2. **AR-16 (Low)** — `feeds apply` partial-write rollback (temp + rename or restore on
+1. **AR-16 (Low)** — `feeds apply` partial-write rollback (temp + rename or restore on
    failure; add failure-path test).
-3. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
+2. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
    false-positive test.
-4. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
+3. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
    current `Result<_, String>` acceptable at the CLI edge today.
 
 ## Not in this queue
