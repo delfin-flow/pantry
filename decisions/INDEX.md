@@ -9,3 +9,4 @@ the line, open the entry only when it matters.
 | 0002 | 2026-12-18 | Package format is the current stav one (`package.stav` + `<version>.pin.stav`, `soar recipe …`) — corrects `docs/plan.md` §3 | current |
 | 0003 | 2026-12-19 | Zero third-party dependencies — Rust std only; bounded hand-written parsers, fail closed; applies to the deferred `--json` output | current |
 | 0004 | 2026-12-19 | Commit grammar — story deliveries `feat (NN)`/`fix (NN)`, non-story `fix:`/`style:`/`chore:`/`docs:`, handoff `handoff: <slug> done` | current |
+| 0005 | 2026-12-21 | `docs/plan.md` is the single design + product authority; product framing folded into §11–§17, standalone `pantry-user-proposal.md` removed | current |

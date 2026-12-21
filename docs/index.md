@@ -2,7 +2,7 @@
 
 | File | What it is |
 |---|---|
-| `plan.md` | **The design / proposal equivalent (final, closed form)** — three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. This is pantry's proposal; there is no separate `proposal.md` (one authority per layer). Package-format §2/§3 amended by decision 0002. |
+| `plan.md` | **The design / proposal (single source of truth)** — §1–§10 design: three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. §11–§17 product framing: proposition, users, user journeys, P0/P1 requirements, behavioural principles, what pantry is not, success criteria (folded 2026-12-21, decision 0005). No separate `proposal.md` (one authority per layer). Package-format §2/§3 amended by decision 0002. |
 | `bake-off.md` | **Why Soar** — the S0.75 bake-off: capability pass/fail, coverage of the tool list, the remaining pantry gaps, the runtime check that has since passed (2026-12-18). |
 | `cli.md` | The CLI contract — streams (stdout result / stderr status), exit codes 0/1/2, `error:`/`hint:` grammar, per-subcommand help, `--dry-run` marker, `--` separator, text rules. |
 | `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` and `apply`/`remove` semantics. |
