@@ -107,7 +107,7 @@ fn soar_section() -> bool {
     match run_command(
         "soar",
         &["info", "--count", "--no-color", "--no-progress"],
-        false,
+        true,
     ) {
         CmdResult::NotFound => {
             println!("  not installed");
@@ -142,7 +142,7 @@ fn soar_section() -> bool {
     match run_command(
         "soar",
         &["update", "--check", "--no-color", "--no-progress"],
-        false,
+        true,
     ) {
         CmdResult::NotFound => {
             println!("  updates: unavailable (soar disappeared)");
@@ -217,6 +217,8 @@ fn apt_section() -> bool {
     true
 }
 
+/// Best-effort section: a broken feed registry is reported here but never changes
+/// `pantry status`'s exit code (feeds is the least-critical channel; see docs/cli.md).
 fn feeds_section() {
     println!("Feeds (third-party apt sources)");
     match crate::feeds::load_definitions() {
@@ -311,7 +313,7 @@ fn soar_installed_count_json() -> Option<usize> {
     match run_command(
         "soar",
         &["info", "--json", "--no-color", "--no-progress"],
-        false,
+        true,
     ) {
         CmdResult::Output(stdout) => parse_soar_json_count(&stdout),
         _ => None,
@@ -346,6 +348,7 @@ fn parse_soar_updates(stdout: &str) -> Vec<SoarUpdate> {
             });
         }
     }
+    updates.sort_by(|a, b| a.name.cmp(&b.name));
     updates
 }
 
@@ -394,6 +397,7 @@ fn parse_apt_upgradable(stdout: &str) -> Vec<AptUpgrade> {
             new_version: new_version.to_string(),
         });
     }
+    upgrades.sort_by(|a, b| a.name.cmp(&b.name));
     upgrades
 }
 
@@ -466,6 +470,30 @@ No packages to update.
                 },
             ]
         );
+    }
+
+    #[test]
+    fn sorts_report_lists_by_name() {
+        let apt = "\
+Listing...
+zlib1g/trixie 1:1.3.1 amd64 [upgradable from: 1:1.3]
+curl/trixie-updates 8.5.0-2 amd64 [upgradable from: 8.5.0-1]
+";
+        let names: Vec<_> = parse_apt_upgradable(apt)
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
+        assert_eq!(names, vec!["curl", "zlib1g"]);
+
+        let soar = "\
+neovim: 0.12.6 -> 0.13.0
+fastfetch: 2.72.0 -> 2.73.0
+";
+        let names: Vec<_> = parse_soar_updates(soar)
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
+        assert_eq!(names, vec!["fastfetch", "neovim"]);
     }
 
     #[test]

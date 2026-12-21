@@ -81,31 +81,61 @@ fn decode_armored(data: &[u8]) -> Result<Vec<Vec<u8>>, String> {
 }
 
 fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    let mut acc: u32 = 0;
-    let mut bits: u32 = 0;
+    let bytes: Vec<u8> = input
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if !bytes.len().is_multiple_of(4) {
+        return Err("invalid base64 length".into());
+    }
 
-    for byte in input.bytes() {
-        if byte.is_ascii_whitespace() {
-            continue;
+    let mut out = Vec::new();
+    for (index, chunk) in bytes.chunks(4).enumerate() {
+        let is_last = (index + 1) * 4 == bytes.len();
+        let mut values = [0u32; 4];
+        let mut padding = 0usize;
+        for (position, &byte) in chunk.iter().enumerate() {
+            if byte == b'=' {
+                if !is_last || position < 2 {
+                    return Err("invalid base64 padding".into());
+                }
+                padding += 1;
+                continue;
+            }
+            if padding > 0 {
+                return Err("invalid base64 padding".into());
+            }
+            values[position] = match byte {
+                b'A'..=b'Z' => (byte - b'A') as u32,
+                b'a'..=b'z' => (byte - b'a' + 26) as u32,
+                b'0'..=b'9' => (byte - b'0' + 52) as u32,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return Err(format!("invalid base64 character '{}'", byte as char)),
+            };
         }
-        if byte == b'=' {
-            break;
-        }
-        let value = match byte {
-            b'A'..=b'Z' => (byte - b'A') as u32,
-            b'a'..=b'z' => (byte - b'a' + 26) as u32,
-            b'0'..=b'9' => (byte - b'0' + 52) as u32,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return Err(format!("invalid base64 character '{}'", byte as char)),
-        };
-        acc = (acc << 6) | value;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((acc >> bits) & 0xff) as u8);
-            acc &= if bits == 0 { 0 } else { (1 << bits) - 1 };
+
+        let quantum = (values[0] << 18) | (values[1] << 12) | (values[2] << 6) | values[3];
+        match padding {
+            0 => {
+                out.push(((quantum >> 16) & 0xff) as u8);
+                out.push(((quantum >> 8) & 0xff) as u8);
+                out.push((quantum & 0xff) as u8);
+            }
+            1 => {
+                if values[2] & 0x03 != 0 {
+                    return Err("non-zero base64 trailing bits".into());
+                }
+                out.push(((quantum >> 16) & 0xff) as u8);
+                out.push(((quantum >> 8) & 0xff) as u8);
+            }
+            2 => {
+                if values[1] & 0x0f != 0 {
+                    return Err("non-zero base64 trailing bits".into());
+                }
+                out.push(((quantum >> 16) & 0xff) as u8);
+            }
+            _ => return Err("invalid base64 padding".into()),
         }
     }
     Ok(out)
@@ -389,5 +419,21 @@ mod tests {
             b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n!!!\n-----END PGP PUBLIC KEY BLOCK-----\n"
         )
         .is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_base64_armor() {
+        // Not a multiple of four characters.
+        assert!(base64_decode("xgYEAAAAAAE").is_err());
+        // Non-zero low bits in the final quantum before `=`.
+        assert!(base64_decode("xgYEAAAAAAF=").is_err());
+        assert!(base64_decode("xh==").is_err());
+        // Padding inside a non-final group or in the wrong position.
+        assert!(base64_decode("xgYEAAAAAAE=xgYEAAAAAAE=").is_err());
+        assert!(base64_decode("xgYE====AAAAAAA=").is_err());
+        // The valid synthetic key still decodes.
+        assert_eq!(base64_decode("xgYEAAAAAAE=").unwrap().len(), 8);
+        let armor = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxgYEAAAAAAF=\n-----END PGP PUBLIC KEY BLOCK-----\n";
+        assert!(fingerprints(armor.as_bytes()).is_err());
     }
 }

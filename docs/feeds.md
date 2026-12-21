@@ -97,7 +97,8 @@ Warnings never change the exit code.
 
 ## `pantry feeds audit` (read-only)
 
-No root, no writes, no network, exit 0 always. It parses
+No root, no writes, no network; exit 0 on a successful report, 1 when the feed
+definitions cannot be loaded. It parses
 `/etc/apt/sources.list.d/*.sources` (deb822) and `*.list` (one-line), plus
 `/etc/apt/sources.list`, and for each declared feed prints:
 
@@ -150,7 +151,8 @@ pantry-managed file; only `debian.sources` and `mx.sources` are unmanaged).
   the scoped key file only — never the global keyring.
 - Existing target files are copied to a backup directory with a `MANIFEST.txt` before being
   overwritten (`PANTRY_BACKUP_DIR` overrides the default
-  `/var/backups/pantry/feeds-<epoch>`), and the revert command is printed.
+  `/var/backups/pantry/feeds-<epoch>-<pid>-<n>`, unique per invocation), and the shell-quoted
+  revert command is printed.
 - Never runs apt: after writing the two files it prints the next steps — `sudo apt update`,
   `sudo apt install <packages>`, and the short revert line `sudo pantry feeds remove <id>`
   (the backup manifest path is printed separately). The dual-key rotation window is still
@@ -161,6 +163,10 @@ pantry-managed file; only `debian.sources` and `mx.sources` are unmanaged).
 (backing up existing files first, with a manifest and restore command). Other files such as
 `docker.sources` or lookalikes stay untouched. It never claims to uninstall dpkg packages —
 installed packages remain and simply stop receiving updates.
+
+Both `apply` and `remove` classify a bad id the same way: a malformed id (outside
+`[A-Za-z0-9_-]`) is a usage error (exit 2); a well-formed id not in the feed registry is a
+lookup miss (exit 1).
 
 `--dry-run` prints the deb822 `.sources` block to be written, the key path with its byte
 count and declared fingerprint (the key body is **not** printed), then the next steps:

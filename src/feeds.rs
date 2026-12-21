@@ -6,12 +6,14 @@
 //! `/etc/apt/sources.list.d` and the fingerprints of the referenced key files.
 //!
 //! Nothing here writes files, invokes sudo, uses the network, or resolves
-//! packages. Exit code is always 0.
+//! packages. `feeds audit` exits 0 on a successful report and 1 when the feed
+//! registry cannot be loaded.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::pgp;
@@ -369,7 +371,9 @@ impl<'a> TomlParser<'a> {
         self.pos += 1;
         let mut out = String::new();
         while self.pos < self.bytes.len() {
-            let ch = self.text[self.pos..].chars().next().unwrap();
+            let Some(ch) = self.text[self.pos..].chars().next() else {
+                return Err("unterminated string".into());
+            };
             self.pos += ch.len_utf8();
             match ch {
                 '"' => return Ok(Value::Str(out)),
@@ -394,7 +398,9 @@ impl<'a> TomlParser<'a> {
                 self.pos += 3;
                 return Ok(Value::Str(out));
             }
-            let ch = self.text[self.pos..].chars().next().unwrap();
+            let Some(ch) = self.text[self.pos..].chars().next() else {
+                return Err("unterminated multiline string".into());
+            };
             self.pos += ch.len_utf8();
             match ch {
                 '\\' => {
@@ -904,7 +910,16 @@ fn backup_root() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    PathBuf::from(format!("/var/backups/pantry/feeds-{stamp}"))
+    default_backup_root(stamp)
+}
+
+fn default_backup_root(stamp: u64) -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    PathBuf::from(format!(
+        "/var/backups/pantry/feeds-{stamp}-{}-{sequence}",
+        std::process::id()
+    ))
 }
 
 #[derive(Debug, Default)]
@@ -985,6 +1000,20 @@ fn write_managed(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn shell_quote(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('\'');
+    for ch in value.chars() {
+        if ch == '\'' {
+            quoted.push_str("'\\''");
+        } else {
+            quoted.push(ch);
+        }
+    }
+    quoted.push('\'');
+    quoted
+}
+
 fn revert_remove_command(backups: &Backups) -> String {
     if backups.entries.is_empty() {
         return "nothing to restore".into();
@@ -998,9 +1027,10 @@ fn revert_remove_command(backups: &Backups) -> String {
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "/".into());
             format!(
-                "sudo mkdir -p {parent} && sudo cp {} {}",
-                saved.display(),
-                original.display()
+                "sudo mkdir -p {} && sudo cp {} {}",
+                shell_quote(&parent),
+                shell_quote(&saved.display().to_string()),
+                shell_quote(&original.display().to_string())
             )
         })
         .collect::<Vec<_>>()
@@ -1012,6 +1042,12 @@ fn revert_remove_command(backups: &Backups) -> String {
 /// `sudo apt install …`); it never runs apt itself. `--dry-run` prints the same
 /// without writing anything.
 pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
+    if !valid_feed_id(id) {
+        eprintln!("error: invalid feed id '{id}'");
+        eprintln!("hint: use letters, digits, '-' or '_'");
+        eprintln!("usage: pantry feeds apply <id> [--dry-run] [--allow-paid]");
+        return ExitCode::from(2);
+    }
     let feeds = match load_definitions() {
         Ok(feeds) => feeds,
         Err(err) => {
@@ -1178,7 +1214,26 @@ pub(crate) fn remove_managed(
 pub fn remove(id: &str, dry_run: bool) -> ExitCode {
     if !valid_feed_id(id) {
         eprintln!("error: invalid feed id '{id}'");
+        eprintln!("hint: use letters, digits, '-' or '_'");
+        eprintln!("usage: pantry feeds remove <id> [--dry-run]");
         return ExitCode::from(2);
+    }
+    let feeds = match load_definitions() {
+        Ok(feeds) => feeds,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    if !feeds.iter().any(|feed| feed.id == id) {
+        let known = feeds
+            .iter()
+            .map(|feed| feed.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        eprintln!("error: unknown feed '{id}'");
+        eprintln!("hint: known feeds: {known}");
+        return ExitCode::from(1);
     }
     let sources_dir = Path::new(APT_SOURCES_DIR);
     let keyring_dir = Path::new(PANTRY_KEYRING_DIR);
@@ -1642,13 +1697,19 @@ pub(crate) fn audit_report() -> Result<String, String> {
     ))
 }
 
-/// `pantry feeds audit`: read-only, no root, exit 0 always.
+/// `pantry feeds audit`: read-only, no root; exit 0 on a successful report,
+/// 1 when the feed definitions cannot be loaded.
 pub fn audit() -> ExitCode {
     match audit_report() {
-        Ok(report) => print!("{report}"),
-        Err(err) => eprintln!("error: {err}"),
+        Ok(report) => {
+            print!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(1)
+        }
     }
-    ExitCode::SUCCESS
 }
 
 #[cfg(test)]
@@ -2273,5 +2334,38 @@ Signed-By: /etc/apt/keyrings/pantry-demo.asc\n"
             assert_eq!(fs::read_to_string(saved).unwrap(), expected);
         }
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn revert_command_shell_quotes_paths_with_spaces() {
+        let base = temp_dir("revert space");
+        let root = base.join("backup dir");
+        let original = base.join("orig dir").join("pantry-demo.sources");
+        fs::create_dir_all(original.parent().unwrap()).unwrap();
+        fs::write(&original, "content").unwrap();
+        let backups = backup_files(std::slice::from_ref(&original), &root).unwrap();
+        let saved = &backups.entries[0].1;
+        let command = revert_remove_command(&backups);
+
+        assert!(command.contains(&format!(
+            "sudo mkdir -p '{}'",
+            original.parent().unwrap().display()
+        )));
+        assert!(command.contains(&format!(
+            "sudo cp '{}' '{}'",
+            saved.display(),
+            original.display()
+        )));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn default_backup_roots_do_not_collide_within_one_second() {
+        let first = default_backup_root(1_700_000_000);
+        let second = default_backup_root(1_700_000_000);
+        assert_ne!(first, second);
+        let name = first.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.contains("1700000000"));
+        assert!(name.contains(&std::process::id().to_string()));
     }
 }

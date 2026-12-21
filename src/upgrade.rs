@@ -66,8 +66,13 @@ pub fn parse_args(args: &[String]) -> Result<UpgradeArgs, String> {
         yes: false,
         dry_run: false,
     };
+    let mut positional_only = false;
     for arg in args {
+        if positional_only {
+            return Err(format!("unexpected argument '{arg}'"));
+        }
         match arg.as_str() {
+            "--" => positional_only = true,
             "--yes" | "-y" => opts.yes = true,
             "--dry-run" => opts.dry_run = true,
             other if other.starts_with('-') => return Err(format!("unknown option '{other}'")),
@@ -160,12 +165,7 @@ fn emit_feeds_audit(dry_run: bool, report: &str, out: &mut dyn Write, err: &mut 
 
 /// `pantry upgrade [--yes] [--dry-run]`.
 pub fn command(args: &[String]) -> ExitCode {
-    if args
-        .first()
-        .map(String::as_str)
-        .map(|arg| matches!(arg, "--help" | "-h" | "help"))
-        .unwrap_or(false)
-    {
+    if crate::help_requested(args) {
         print!("{}", crate::HELP_UPGRADE);
         return ExitCode::SUCCESS;
     }
@@ -173,6 +173,7 @@ pub fn command(args: &[String]) -> ExitCode {
         Ok(opts) => opts,
         Err(message) => {
             eprintln!("error: {message}");
+            eprintln!("hint: run 'pantry upgrade --help'");
             eprintln!("usage: pantry upgrade [--yes] [--dry-run]");
             return ExitCode::from(2);
         }
@@ -309,6 +310,19 @@ mod tests {
         );
         assert!(parse_args(&strings(&["--nope"])).is_err());
         assert!(parse_args(&strings(&["extra"])).is_err());
+    }
+
+    #[test]
+    fn double_dash_ends_option_parsing() {
+        assert_eq!(
+            parse_args(&strings(&["--yes", "--"])).unwrap(),
+            UpgradeArgs {
+                yes: true,
+                dry_run: false
+            }
+        );
+        assert!(parse_args(&strings(&["--", "--yes"])).is_err());
+        assert!(parse_args(&strings(&["--", "extra"])).is_err());
     }
 
     #[test]

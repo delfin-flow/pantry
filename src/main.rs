@@ -143,6 +143,19 @@ fn is_help_flag(arg: &str) -> bool {
     matches!(arg, "--help" | "-h" | "help")
 }
 
+/// Whether a help flag appears before a `--` option terminator.
+pub(crate) fn help_requested(args: &[String]) -> bool {
+    for arg in args {
+        if arg == "--" {
+            break;
+        }
+        if is_help_flag(arg) {
+            return true;
+        }
+    }
+    false
+}
+
 fn dispatch(args: &[String]) -> Result<ExitCode, String> {
     let Some(command) = args.first().map(String::as_str) else {
         print!("{USAGE}");
@@ -151,13 +164,19 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
     match command {
         "status" => {
-            if args.get(1).map(String::as_str).map(is_help_flag).unwrap_or(false) {
+            if help_requested(&args[1..]) {
                 print!("{HELP_STATUS}");
                 return Ok(ExitCode::SUCCESS);
             }
-            if args.len() > 1 {
+            let mut positional_only = false;
+            for arg in &args[1..] {
+                if !positional_only && arg == "--" {
+                    positional_only = true;
+                    continue;
+                }
                 return Err(
-                    "error: status takes no arguments\nhint: run 'pantry status --help'".into(),
+                    "error: status takes no arguments\nhint: run 'pantry status --help'\nusage: pantry status"
+                        .into(),
                 );
             }
             Ok(status::run())
@@ -177,7 +196,9 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
             if let Some(suggestion) = closest_command(other) {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
-            message.push_str("\nhint: run 'pantry --help' for the commands");
+            message.push_str(
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade>",
+            );
             Err(message)
         }
     }
@@ -211,52 +232,67 @@ fn edit_distance(a: &str, b: &str) -> usize {
 }
 
 fn feeds_command(args: &[String]) -> ExitCode {
-    let Some(action) = args.first().map(String::as_str) else {
+    let (action, rest, options_ended) = if args.first().map(String::as_str) == Some("--") {
+        (args.get(1).map(String::as_str), &args[2..], true)
+    } else {
+        (args.first().map(String::as_str), args.get(1..).unwrap_or(&[]), false)
+    };
+    let Some(action) = action else {
         eprintln!("error: missing feeds action");
+        eprintln!("hint: run 'pantry feeds --help'");
         eprintln!("usage: pantry feeds <audit|apply|remove>");
         return ExitCode::from(2);
     };
 
+    if !options_ended && is_help_flag(action) {
+        print!("{HELP_FEEDS}");
+        return ExitCode::SUCCESS;
+    }
+
     match action {
-        "--help" | "-h" => {
-            print!("{HELP_FEEDS}");
-            ExitCode::SUCCESS
-        }
         "audit" => {
-            if args.get(1).map(String::as_str).map(is_help_flag).unwrap_or(false) {
+            if help_requested(rest) {
                 print!("{HELP_FEEDS_AUDIT}");
                 return ExitCode::SUCCESS;
             }
-            if args.len() > 1 {
+            let mut positional_only = false;
+            for arg in rest {
+                if !positional_only && arg == "--" {
+                    positional_only = true;
+                    continue;
+                }
                 eprintln!("error: feeds audit takes no arguments");
                 eprintln!("hint: run 'pantry feeds audit --help'");
+                eprintln!("usage: pantry feeds audit");
                 return ExitCode::from(2);
             }
             feeds::audit()
         }
         "apply" => {
-            if args.get(1).map(String::as_str).map(is_help_flag).unwrap_or(false) {
+            if help_requested(rest) {
                 print!("{HELP_FEEDS_APPLY}");
                 return ExitCode::SUCCESS;
             }
-            match parse_feed_action_args(&args[1..], true) {
+            match parse_feed_action_args(rest, true) {
                 Ok((id, dry_run, allow_paid)) => feeds::apply(&id, dry_run, allow_paid),
                 Err(message) => {
                     eprintln!("error: {message}");
+                    eprintln!("hint: run 'pantry feeds apply --help'");
                     eprintln!("usage: pantry feeds apply <id> [--dry-run] [--allow-paid]");
                     ExitCode::from(2)
                 }
             }
         }
         "remove" => {
-            if args.get(1).map(String::as_str).map(is_help_flag).unwrap_or(false) {
+            if help_requested(rest) {
                 print!("{HELP_FEEDS_REMOVE}");
                 return ExitCode::SUCCESS;
             }
-            match parse_feed_action_args(&args[1..], false) {
+            match parse_feed_action_args(rest, false) {
                 Ok((id, dry_run, _)) => feeds::remove(&id, dry_run),
                 Err(message) => {
                     eprintln!("error: {message}");
+                    eprintln!("hint: run 'pantry feeds remove --help'");
                     eprintln!("usage: pantry feeds remove <id> [--dry-run]");
                     ExitCode::from(2)
                 }
@@ -275,6 +311,7 @@ fn feeds_command(args: &[String]) -> ExitCode {
             }
             eprintln!("{message}");
             eprintln!("hint: run 'pantry feeds --help'");
+            eprintln!("usage: pantry feeds <audit|apply|remove>");
             ExitCode::from(2)
         }
     }

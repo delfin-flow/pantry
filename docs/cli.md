@@ -8,18 +8,21 @@ conventions research in the text workspace; applied here).
   `feeds remove`, `upgrade`) writes its progress and completion to stderr. A closed stdout
   pipe ends the process quietly (no panic/backtrace).
 - **Exit codes:** `0` ok · `1` operation failed · `2` usage error. Never `126`/`127`.
-- **Errors:** `error: <what failed>: <cause>` on stderr, then `hint: <next step>`, then a
-  `usage:` line for usage errors. No trailing full stop. Unknown command → `error: unknown
-  command '<x>'` + `hint: did you mean '<y>'?` (within edit distance 2) + `hint: run 'pantry
-  --help' for the commands`.
+  The `feeds` section of `status` is best-effort: a broken feed registry is reported as
+  `definitions: unavailable (…)` but never changes the exit code (feeds is the least-critical
+  channel); a broken Soar/apt section does.
+- **Errors:** usage errors follow one grammar on stderr: `error: <what failed>`, an optional
+  `hint: <next step>` when there is a recovery, then `usage: <line>`. No trailing full stop.
+  Unknown command → `error: unknown command '<x>'` + `hint: did you mean '<y>'?` (within edit
+  distance 2) + `hint: run 'pantry --help' for the commands` + `usage: …`.
 - **Help:** `--help`/`-h` at the root and on every subcommand (`status`, `feeds`, `feeds
-  audit|apply|remove`, `upgrade`); `--version`/`-V` prints `pantry <version>`; both exit 0,
-  side-effect free, and suppress the self-check line.
+  audit|apply|remove`, `upgrade`), accepted in any position before `--`; `--version`/`-V`
+  prints `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
 - **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
   `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
 - **Interactive:** no prompts, never reads stdin, never blocks. `--yes`/`-y` only affects
   `apt-get upgrade -y`; paid feeds need an explicit `--allow-paid`.
-- **Options:** `--kebab-case`; `--` ends option parsing.
+- **Options:** `--kebab-case`; `--` ends option parsing for every command and action.
 - **Text:** ASCII only, no colour/ANSI, no icons; one record per line; anomalies only
   (anomaly suffix on the line, healthy lines carry none); exact counts
   (`… 124 more (run `apt list --upgradable`)`); no filler or re-assurance lines.

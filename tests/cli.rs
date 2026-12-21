@@ -25,10 +25,14 @@ fn temp_dir(name: &str) -> PathBuf {
 
 /// A minimal valid feed definition whose URI cannot collide with the host's apt sources.
 fn write_feed(dir: &Path) {
+    write_feed_with_id(dir, FEED_ID);
+}
+
+fn write_feed_with_id(dir: &Path, id: &str) {
     let feeds = dir.join("feeds");
     fs::create_dir_all(&feeds).unwrap();
     let text = format!(
-        "id = \"{FEED_ID}\"\n\
+        "id = \"{id}\"\n\
 uri = \"https://example.invalid/pantry-cli\"\n\
 suites = [\"stable\"]\n\
 components = [\"main\"]\n\
@@ -37,7 +41,7 @@ paid = false\n\
 fingerprints = [\"{SYNTHETIC_FP}\"]\n\
 key = '''\n{SYNTHETIC_KEY}'''\n"
     );
-    fs::write(feeds.join(format!("{FEED_ID}.toml")), text).unwrap();
+    fs::write(feeds.join(format!("{id}.toml")), text).unwrap();
 }
 
 fn run(args: &[&str], envs: &[(&str, &str)]) -> Output {
@@ -73,6 +77,11 @@ fn version_and_help_are_clean() {
         vec!["feeds", "remove", "--help"],
         vec!["upgrade", "--help"],
         vec!["upgrade", "-h"],
+        vec!["upgrade", "--yes", "--help"],
+        vec!["status", "--help", "extra"],
+        vec!["feeds", "help"],
+        vec!["feeds", "apply", FEED_ID, "--help"],
+        vec!["feeds", "audit", "--help", "extra"],
     ] {
         let out = run(&args, &[]);
         assert!(out.status.success(), "{args:?}");
@@ -83,11 +92,21 @@ fn version_and_help_are_clean() {
 
 #[test]
 fn usage_errors_exit_2_on_stderr_without_self_check() {
-    let cases: [(&[&str], &str); 4] = [
+    let cases: &[(&[&str], &str)] = &[
         (&["statsu"], "did you mean 'status'?"),
         (&["status", "extra"], "status takes no arguments"),
+        (&["status", "--", "extra"], "status takes no arguments"),
+        (&["feeds"], "missing feeds action"),
+        (&["feeds", "audit", "extra"], "feeds audit takes no arguments"),
         (&["feeds", "apply"], "missing feed id"),
+        (&["feeds", "remove"], "missing feed id"),
+        (&["feeds", "apply", "a", "b"], "unexpected argument 'b'"),
+        (&["feeds", "bogus"], "unknown feeds action"),
+        (&["feeds", "apply", "bad/id", "--dry-run"], "invalid feed id"),
+        (&["feeds", "remove", "bad/id", "--dry-run"], "invalid feed id"),
         (&["upgrade", "--nope"], "unknown option '--nope'"),
+        (&["upgrade", "extra"], "unexpected argument 'extra'"),
+        (&["upgrade", "--", "--yes"], "unexpected argument '--yes'"),
     ];
     for (args, needle) in cases {
         let out = run(args, &[]);
@@ -96,8 +115,54 @@ fn usage_errors_exit_2_on_stderr_without_self_check() {
         let err = stderr(&out);
         assert!(err.starts_with("error: "), "{args:?}: {err}");
         assert!(err.contains(needle), "{args:?}: {err}");
+        let hint_at = err.find("hint: ").unwrap_or_else(|| panic!("{args:?}: {err}"));
+        let usage_at = err.find("usage: ").unwrap_or_else(|| panic!("{args:?}: {err}"));
+        assert!(hint_at < usage_at, "{args:?}: {err}");
         assert!(!err.contains("self-check"), "{args:?}: {err}");
     }
+}
+
+#[test]
+fn feed_id_errors_distinguish_format_from_lookup() {
+    let dir = temp_dir("feed-id-errors");
+    write_feed(&dir);
+    let feeds = dir.join("feeds");
+    let envs = [("PANTRY_FEEDS_DIR", feeds.to_str().unwrap())];
+
+    for args in [
+        vec!["feeds", "apply", "bad/id", "--dry-run"],
+        vec!["feeds", "remove", "bad/id", "--dry-run"],
+    ] {
+        let out = run(&args, &envs);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
+        assert!(stderr(&out).contains("invalid feed id"), "{args:?}");
+    }
+
+    for args in [
+        vec!["feeds", "apply", "no-such-feed", "--dry-run"],
+        vec!["feeds", "remove", "no-such-feed", "--dry-run"],
+    ] {
+        let out = run(&args, &envs);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", stderr(&out));
+        assert!(stderr(&out).contains("unknown feed 'no-such-feed'"), "{args:?}");
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn broken_feed_registry_makes_audit_exit_1() {
+    let dir = temp_dir("audit-broken");
+    let feeds = dir.join("feeds");
+    fs::create_dir_all(&feeds).unwrap();
+    fs::write(feeds.join("broken.toml"), "id = \"broken\"\n").unwrap();
+    let out = run(
+        &["feeds", "audit"],
+        &[("PANTRY_FEEDS_DIR", feeds.to_str().unwrap())],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stdout(&out), "");
+    assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -144,7 +209,7 @@ fn feeds_apply_dry_run_writes_nothing_and_marks_dry_run() {
 #[test]
 fn double_dash_ends_option_parsing_and_dry_run_remove_is_side_effect_free() {
     let dir = temp_dir("remove-dry");
-    write_feed(&dir);
+    write_feed_with_id(&dir, "-selftest");
     let feeds = dir.join("feeds");
     let backup = dir.join("backup");
 
@@ -164,6 +229,27 @@ fn double_dash_ends_option_parsing_and_dry_run_remove_is_side_effect_free() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert!(stdout(&out).starts_with("pantry feeds remove -selftest (dry-run)\n"));
     assert!(!backup.exists(), "dry-run must not create a backup dir");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn double_dash_is_accepted_across_commands_and_actions() {
+    let dir = temp_dir("double-dash");
+    write_feed(&dir);
+    let feeds = dir.join("feeds");
+    let envs = [("PANTRY_FEEDS_DIR", feeds.to_str().unwrap())];
+
+    let status = run(&["status", "--"], &[]);
+    assert_ne!(status.status.code(), Some(2), "stderr: {}", stderr(&status));
+
+    let audit = run(&["feeds", "audit", "--"], &envs);
+    assert!(audit.status.success(), "stderr: {}", stderr(&audit));
+    assert!(stdout(&audit).contains(FEED_ID));
+
+    let upgrade = run(&["upgrade", "--dry-run", "--"], &envs);
+    assert!(upgrade.status.success(), "stderr: {}", stderr(&upgrade));
+    assert!(stdout(&upgrade).starts_with("pantry upgrade (dry-run)"));
+
     let _ = fs::remove_dir_all(&dir);
 }
 

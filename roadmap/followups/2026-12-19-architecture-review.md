@@ -15,25 +15,44 @@
   (help/version clean streams, usage-error exit 2, feeds audit stdout + self-check
   exemption, dry-run apply/remove side-effect freedom, `--`, upgrade dry-run/live stream
   separation).
+- [x] **AR-12 (Low)** — fixed: one usage-error grammar (`error:`, `hint:`, `usage:`) across
+  `status`, `feeds` actions and `upgrade`; `docs/cli.md` aligned; binary tests assert the
+  order and presence.
+- [x] **AR-13 (Low)** — fixed: malformed feed id → exit 2 (usage), well-formed unknown id →
+  exit 1 (lookup miss) in both `feeds apply` and `feeds remove`; binary tests cover both.
+- [x] **AR-22 (Low)** — fixed: `--help`/`-h` work before `--` in any position across
+  `status`/`feeds`/`upgrade`/actions; `--` accepted by `status`, `feeds audit`, `upgrade`
+  as well as `feeds apply|remove`; unit + binary tests.
+- [x] **AR-18 (Low)** — fixed: printed revert paths are shell single-quoted (including
+  `mkdir -p`), with a space-in-path unit test.
+- [x] **AR-17 (Low)** — fixed: `feeds audit` exits 1 when definitions fail, 0 on a report;
+  module doc + `docs/feeds.md` updated; binary test.
+- [x] **AR-06 (Low)** — fixed: `TomlParser::parse_basic` / `parse_multiline_basic` use
+  `let Some(ch) = … else` instead of `unwrap()`.
+- [x] **AR-08 (Low)** — fixed: `base64_decode` validates length mod 4, padding placement and
+  zero trailing bits; malformed-armor tests added.
+- [x] **AR-01 (Low)** — fixed: all three `soar` invocations run with `LC_ALL=C`.
+- [x] **AR-02 (Low)** — fixed: `parse_soar_updates` / `parse_apt_upgradable` sort by name;
+  unit test covers unsorted tool output.
+- [x] **AR-25 (Low)** — fixed: decision
+  `decisions/0006-pi-target-os.md` records Debian GNU/Linux 13 trixie on `rasptv` and
+  supersedes decision 0001's stale Pi OS line; index updated.
+- [x] **N-02 (new Low)** — fixed: default backup dir includes pid + per-process sequence
+  (`feeds-<epoch>-<pid>-<n>`) so same-second invocations do not share a manifest; unit test.
+- [x] **N-03 (new Low)** — documented: `docs/cli.md` states `status`'s feeds section is
+  best-effort and never changes the exit code; code comment added.
 
 ## Queued — pick in this order
 
 1. **AR-21 (Medium)** — pin CI inputs: soar release/commit + SHA-256 verification
    (`metadata.yaml`), `rust-toolchain.toml`, actions pinned by commit SHA. Requires network
    at CI/PR time; not done offline.
-2. **AR-12 / AR-13 (Low)** — settle and apply one error grammar (`error:`, `hint:`, `usage:`
-   for usage errors) and one exit-code rule for bad feed ids (`feeds apply` vs `remove`).
-3. **AR-22 (Low)** — make `--` and `--help` handling consistent across subcommands (or scope
-   `docs/cli.md` to the supported positions).
-4. **AR-16 / AR-17 / AR-18 (Low)** — `feeds apply` partial-write rollback; `feeds audit`
-   exit code on definitions failure vs its "exit 0 always" doc; shell-quote printed
-   revert paths.
-5. **AR-04 / AR-06 / AR-08 (Low)** — soar JSON fallback real scanner (zero-dep per
-   decision 0003); remove parser `unwrap()`; strict base64 validation in `pgp.rs`.
-6. **AR-01 / AR-02 / AR-05 (Low)** — pin locale for `soar`, sort status lists (or document
-   inherited order), typed error enum if parsers grow.
-7. **AR-25 (Low)** — record the Pi target OS as Debian 13 trixie arm64 in a new decision
-   (decision 0001's "Raspberry Pi OS arm64" line is stale).
+2. **AR-16 (Low)** — `feeds apply` partial-write rollback (temp + rename or restore on
+   failure; add failure-path test).
+3. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
+   false-positive test.
+4. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
+   current `Result<_, String>` acceptable at the CLI edge today.
 
 ## Not in this queue
 

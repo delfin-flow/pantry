@@ -10,3 +10,4 @@ the line, open the entry only when it matters.
 | 0003 | 2026-12-19 | Zero third-party dependencies — Rust std only; bounded hand-written parsers, fail closed; applies to the deferred `--json` output | current |
 | 0004 | 2026-12-19 | Commit grammar — story deliveries `feat (NN)`/`fix (NN)`, non-story `fix:`/`style:`/`chore:`/`docs:`, handoff `handoff: <slug> done` | current |
 | 0005 | 2026-12-21 | `docs/plan.md` is the single design + product authority; product framing folded into §11–§17, standalone `pantry-user-proposal.md` removed | current |
+| 0006 | 2026-12-21 | Pi/aarch64 validation target is Debian GNU/Linux 13 trixie on `rasptv` — supersedes decision 0001's Raspberry Pi OS arm64 line | current |
