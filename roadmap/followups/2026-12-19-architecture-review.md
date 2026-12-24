@@ -45,14 +45,16 @@
   (`feeds-<epoch>-<pid>-<n>`) so same-second invocations do not share a manifest; unit test.
 - [x] **N-03 (new Low)** — documented: `docs/cli.md` states `status`'s feeds section is
   best-effort and never changes the exit code; code comment added.
+- [x] **AR-16 (Low)** — fixed: `feeds apply` stages both files as temp files in their target
+  directories and renames them into place; a second-rename failure restores the first file
+  from the backup (or removes it if new) and the error names the restore and backup manifest.
+  Failure-path unit tests added; `docs/feeds.md` updated.
 
 ## Queued — pick in this order
 
-1. **AR-16 (Low)** — `feeds apply` partial-write rollback (temp + rename or restore on
-   failure; add failure-path test).
-2. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
+1. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
    false-positive test.
-3. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
+2. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
    current `Result<_, String>` acceptable at the CLI edge today.
 
 ## Not in this queue

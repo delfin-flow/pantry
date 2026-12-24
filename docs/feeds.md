@@ -153,6 +153,11 @@ pantry-managed file; only `debian.sources` and `mx.sources` are unmanaged).
   overwritten (`PANTRY_BACKUP_DIR` overrides the default
   `/var/backups/pantry/feeds-<epoch>-<pid>-<n>`, unique per invocation), and the shell-quoted
   revert command is printed.
+- Both files are written to temp files in their target directories (mode 0644) and renamed
+  into place only after both temp writes succeed, so a single file is never observed
+  half-written. If the second rename fails, the first file is restored from the backup (or
+  removed when it did not exist before); the error states whether the previous state was
+  restored or no files were changed, and names the backup manifest path when one exists.
 - Never runs apt: after writing the two files it prints the next steps — `sudo apt update`,
   `sudo apt install <packages>`, and the short revert line `sudo pantry feeds remove <id>`
   (the backup manifest path is printed separately). The dual-key rotation window is still

@@ -977,27 +977,153 @@ fn backup_files(paths: &[PathBuf], root: &Path) -> Result<Backups, String> {
     })
 }
 
-fn write_managed(path: &Path, content: &str) -> Result<(), String> {
+fn managed_write_error(path: &Path, err: &std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::PermissionDenied {
+        format!(
+            "cannot write {}: permission denied (pantry feeds apply needs root; run it with sudo)",
+            path.display()
+        )
+    } else {
+        format!("cannot write {}: {err}", path.display())
+    }
+}
+
+fn managed_temp_path(path: &Path) -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let mut name = path
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("pantry"));
+    name.push(format!(".tmp-{}-{sequence}", std::process::id()));
+    path.with_file_name(name)
+}
+
+/// Write `content` to a temp file next to `path` (0644 on unix) and return the
+/// temp path ready to be renamed into place. Cleans the temp file on failure.
+fn stage_managed(path: &Path, content: &str) -> Result<PathBuf, String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
     }
-    fs::write(path, content).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::PermissionDenied {
-            format!(
-                "cannot write {}: permission denied (pantry feeds apply needs root; run it with sudo)",
-                path.display()
-            )
-        } else {
-            format!("cannot write {}: {err}", path.display())
+    let temp = managed_temp_path(path);
+    let result = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&temp, fs::Permissions::from_mode(0o644))?;
         }
-    })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o644));
+        Ok(())
+    })();
+    if let Err(err) = result {
+        let _ = fs::remove_file(&temp);
+        return Err(managed_write_error(path, &err));
+    }
+    Ok(temp)
+}
+
+/// Atomically replace one file via temp + rename in the same directory.
+fn write_managed(path: &Path, content: &str) -> Result<(), String> {
+    let temp = stage_managed(path, content)?;
+    if let Err(err) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(managed_write_error(path, &err));
     }
     Ok(())
+}
+
+fn restore_previous(target: &Path, saved: Option<&Path>) -> Result<(), String> {
+    match saved {
+        Some(saved) => {
+            let content = fs::read_to_string(saved)
+                .map_err(|err| format!("cannot read backup {}: {err}", saved.display()))?;
+            write_managed(target, &content)
+        }
+        None => match fs::remove_file(target) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(format!("cannot remove {}: {err}", target.display())),
+        },
+    }
+}
+
+/// Stage both managed files, then rename both into place. If a rename fails the
+/// already-installed file is rolled back to its previous content (or removed
+/// when it did not exist before), and the error says so plus where the backup is.
+fn write_managed_pair_with<R>(
+    sources: (&Path, &str),
+    key: (&Path, &str),
+    backup_root: &Path,
+    mut rename: R,
+) -> Result<Backups, String>
+where
+    R: FnMut(&Path, &Path) -> std::io::Result<()>,
+{
+    let (sources_path, sources_content) = sources;
+    let (key_path, key_content) = key;
+    let paths = [sources_path.to_path_buf(), key_path.to_path_buf()];
+    let backups = backup_files(&paths, backup_root)?;
+    let backup_hint = backups
+        .root
+        .as_ref()
+        .map(|root| format!("backup manifest: {}/MANIFEST.txt", root.display()))
+        .unwrap_or_else(|| "no previous files existed to back up".into());
+
+    let key_temp = match stage_managed(key_path, key_content) {
+        Ok(temp) => temp,
+        Err(err) => return Err(format!("{err}; no files were changed ({backup_hint})")),
+    };
+    let sources_temp = match stage_managed(sources_path, sources_content) {
+        Ok(temp) => temp,
+        Err(err) => {
+            let _ = fs::remove_file(&key_temp);
+            return Err(format!("{err}; no files were changed ({backup_hint})"));
+        }
+    };
+
+    if let Err(err) = rename(&key_temp, key_path) {
+        let _ = fs::remove_file(&key_temp);
+        let _ = fs::remove_file(&sources_temp);
+        return Err(format!(
+            "{}; no files were changed ({backup_hint})",
+            managed_write_error(key_path, &err)
+        ));
+    }
+    if let Err(err) = rename(&sources_temp, sources_path) {
+        let _ = fs::remove_file(&sources_temp);
+        let saved_key = backups
+            .entries
+            .iter()
+            .find(|(original, _)| original == key_path)
+            .map(|(_, saved)| saved.as_path());
+        let outcome = match restore_previous(key_path, saved_key) {
+            Ok(()) => format!("previous state restored ({backup_hint})"),
+            Err(restore_err) => format!(
+                "restore of {} failed: {restore_err}; restore manually from {backup_hint}",
+                key_path.display()
+            ),
+        };
+        return Err(format!(
+            "{}; {outcome}",
+            managed_write_error(sources_path, &err)
+        ));
+    }
+    Ok(backups)
+}
+
+fn write_managed_pair(
+    sources: (&Path, &str),
+    key: (&Path, &str),
+    backup_root: &Path,
+) -> Result<Backups, String> {
+    write_managed_pair_with(sources, key, backup_root, |from, to| fs::rename(from, to))
 }
 
 fn shell_quote(value: &str) -> String {
@@ -1120,22 +1246,17 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
     }
 
     let root = backup_root();
-    let paths = [sources_path.clone(), key_path.clone()];
-    let backups = match backup_files(&paths, &root) {
+    let backups = match write_managed_pair(
+        (&sources_path, &sources_content),
+        (&key_path, &key_content),
+        &root,
+    ) {
         Ok(backups) => backups,
         Err(err) => {
             eprintln!("error: {err}");
             return ExitCode::from(1);
         }
     };
-    if let Err(err) = write_managed(&key_path, &key_content) {
-        eprintln!("error: {err}");
-        return ExitCode::from(1);
-    }
-    if let Err(err) = write_managed(&sources_path, &sources_content) {
-        eprintln!("error: {err}");
-        return ExitCode::from(1);
-    }
 
     eprintln!("pantry feeds apply {} — wrote:", feed.id);
     eprintln!("  {}", sources_path.display());
@@ -2367,5 +2488,117 @@ Signed-By: /etc/apt/keyrings/pantry-demo.asc\n"
         let name = first.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.contains("1700000000"));
         assert!(name.contains(&std::process::id().to_string()));
+    }
+    fn assert_no_temp_files(dir: &Path) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(!name.contains(".tmp-"), "leftover temp file {name}");
+        }
+    }
+
+    #[test]
+    fn apply_rolls_back_first_file_when_second_rename_fails() {
+        let base = temp_dir("apply-rollback-existing");
+        let sources_dir = base.join("sources.list.d");
+        let keyring_dir = base.join("keyrings");
+        let backup_root = base.join("backup");
+        fs::create_dir_all(&sources_dir).unwrap();
+        fs::create_dir_all(&keyring_dir).unwrap();
+        let sources_path = managed_sources_path(&sources_dir, "demo");
+        let key_path = managed_key_path(&keyring_dir, "demo");
+        fs::write(&sources_path, "old sources").unwrap();
+        fs::write(&key_path, "old key").unwrap();
+
+        let mut calls = 0;
+        let result = write_managed_pair_with(
+            (&sources_path, "new sources"),
+            (&key_path, "new key"),
+            &backup_root,
+            |from, to| {
+                calls += 1;
+                if calls == 2 {
+                    Err(std::io::Error::other("injected rename failure"))
+                } else {
+                    fs::rename(from, to)
+                }
+            },
+        );
+        let err = result.unwrap_err();
+        assert!(err.contains("previous state restored"), "{err}");
+        assert!(
+            err.contains(&format!("{}/MANIFEST.txt", backup_root.display())),
+            "{err}"
+        );
+        assert_eq!(fs::read_to_string(&sources_path).unwrap(), "old sources");
+        assert_eq!(fs::read_to_string(&key_path).unwrap(), "old key");
+        assert_no_temp_files(&sources_dir);
+        assert_no_temp_files(&keyring_dir);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn apply_rolls_back_fresh_key_on_second_file_failure() {
+        let base = temp_dir("apply-rollback-fresh");
+        let sources_dir = base.join("sources.list.d");
+        let keyring_dir = base.join("keyrings");
+        let backup_root = base.join("backup");
+        let sources_path = managed_sources_path(&sources_dir, "demo");
+        let key_path = managed_key_path(&keyring_dir, "demo");
+
+        let mut calls = 0;
+        let result = write_managed_pair_with(
+            (&sources_path, "new sources"),
+            (&key_path, "new key"),
+            &backup_root,
+            |from, to| {
+                calls += 1;
+                if calls == 2 {
+                    Err(std::io::Error::other("injected rename failure"))
+                } else {
+                    fs::rename(from, to)
+                }
+            },
+        );
+        let err = result.unwrap_err();
+        assert!(err.contains("previous state restored"), "{err}");
+        assert!(
+            err.contains("no previous files existed to back up"),
+            "{err}"
+        );
+        assert!(!sources_path.exists());
+        assert!(!key_path.exists());
+        assert_no_temp_files(&sources_dir);
+        assert_no_temp_files(&keyring_dir);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn apply_cleans_staged_temp_and_keeps_previous_file_on_stage_failure() {
+        let base = temp_dir("apply-stage-failure");
+        let keyring_dir = base.join("keyrings");
+        let backup_root = base.join("backup");
+        fs::create_dir_all(&keyring_dir).unwrap();
+        let key_path = managed_key_path(&keyring_dir, "demo");
+        fs::write(&key_path, "old key").unwrap();
+
+        // The sources parent is a regular file, so staging the second file fails.
+        let blocked = base.join("blocked");
+        fs::write(&blocked, "not a directory").unwrap();
+        let sources_path = blocked.join("pantry-demo.sources");
+
+        let err = write_managed_pair(
+            (&sources_path, "new sources"),
+            (&key_path, "new key"),
+            &backup_root,
+        )
+        .unwrap_err();
+        assert!(err.contains("no files were changed"), "{err}");
+        assert!(
+            err.contains(&format!("{}/MANIFEST.txt", backup_root.display())),
+            "{err}"
+        );
+        assert_eq!(fs::read_to_string(&key_path).unwrap(), "old key");
+        assert_no_temp_files(&keyring_dir);
+        let _ = fs::remove_dir_all(&base);
     }
 }
