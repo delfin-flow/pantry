@@ -20,7 +20,7 @@
 | Question | Verdict | Findings |
 |---|---|---|
 | Determinism & offline-first (inv. 1–2) | largely compliant | AR-01, AR-02, AR-03 |
-| Type safety & parse-don't-validate (inv. 3) | drift (bounded parsers, one fragile JSON probe) | AR-04 – AR-08 |
+| Type safety & parse-don't-validate (inv. 3) | drift (bounded parsers; fragile JSON probe dropped in follow-up) | AR-04 – AR-08 |
 | Privacy & sovereignty (inv. 4–5) | compliant, recorded as decision 0003 | AR-09 |
 | Testability & contract first (inv. 6, 9) | drift — good unit contracts; binary/E2E tests and upgrade stream fixed in follow-up, grammar mismatches remain | AR-10 – AR-14 |
 | Entry before machinery (inv. 10) | compliant | AR-15 |
@@ -53,12 +53,7 @@
 
 ## 2. Type safety & parse-don't-validate (engineering inv. 3, Paradigms; rust guideline)
 
-- **AR-04 — Medium, drift — the soar JSON fallback is a substring count, not a parse.**
-  `parse_soar_json_count` (`status.rs:321-326`) checks for `"items"` and counts occurrences
-  of `"installed_path"`; a string value or nested object containing that literal would
-  over-count, and truncation/garbage after `"items"` is not detected. *Fix:* a small
-  quote/escape-aware JSON scanner (still zero-dependency, per decision 0003), or drop the
-  fallback once the upstream `soar info --count` bug is fixed; add the false-positive test.
+- **AR-04 — Medium, drift (resolved in follow-up) — the soar JSON fallback is a substring count, not a parse.** *Resolved:* upstream soar v0.15.0 fixed `soar info --count` (pkgforge/soar commit `3c9a7b3`), so `parse_soar_json_count` and its `soar_installed_count_json` caller were deleted; `pantry status` now reads `--count` directly and reports unavailable on failure. Original finding: `parse_soar_json_count` (`status.rs:321-326`) checked for `"items"` and counted occurrences of `"installed_path"`; a string value or nested object containing that literal would over-count, and truncation/garbage after `"items"` was not detected.
 - **AR-05 — Low, drift — stringly-typed error paths.** Parsers and commands return
   `Result<_, String>` (`feeds.rs:52`, `pgp.rs:10`, `upgrade.rs:63`, `main.rs:146`), against
   the rust guideline's "proper error types" and the style guide's "errors are data".

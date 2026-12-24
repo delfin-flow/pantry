@@ -49,12 +49,14 @@
   directories and renames them into place; a second-rename failure restores the first file
   from the backup (or removes it if new) and the error names the restore and backup manifest.
   Failure-path unit tests added; `docs/feeds.md` updated.
+- [x] **AR-04 (Low)** — fixed: upstream soar v0.15.0 fixed `soar info --count` (`3c9a7b3`),
+  so `parse_soar_json_count` / `soar_installed_count_json` were deleted and `pantry status`
+  reads `soar info --count` directly (unavailable on failure); `docs/index.md` and the
+  architecture-review note updated.
 
 ## Queued — pick in this order
 
-1. **AR-04 (Low)** — soar JSON fallback real scanner (zero-dep per decision 0003); add the
-   false-positive test.
-2. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
+1. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
    current `Result<_, String>` acceptable at the CLI edge today.
 
 ## Not in this queue
