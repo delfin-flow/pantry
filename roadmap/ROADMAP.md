@@ -29,7 +29,11 @@ revert commands are recorded in the handoff Result (operator run, no sudo in the
 Story 10 opened — architectural drift review against the engineering + methodology
 workspaces, plus the fixes from the status report (`docs/architecture-review.md`).
 2026-12-24: all nine vendor apt sources retired by the operator — all 10 declared feeds
-are pantry-managed and the self-check is clean (`docs/feeds-audit-sample.txt`).
+are pantry-managed and the self-check is clean (`docs/feeds-audit-sample.txt`). Same day,
+packages batch 3: `flameshot` 15.0.0 (x86_64 AppImage) and `tor-browser` 16.0.4 (x86_64 +
+aarch64 tarball, `update html` from the torproject JSON feed) added and pinned; both
+verified in a throwaway prefix (`flameshot --version` → v15.0.0; tor-browser installs
+`Browser/` + `start-tor-browser.desktop`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -61,4 +65,11 @@ recipe kind.
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
-- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — recipes exist from story 04 but are `disabled` (expiring signed URL / self-extracting installer); still pending.
+- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — recipes exist from story 04 but are `disabled` (expiring signed URL / self-extracting installer); still pending. FileZilla has a pinnable wrapper AppImage (`ivan-hc/FileZilla-appimage`); FreeFileSync has no pinnable artifact and building it in our CI would violate the "nothing is built" model — needs a decision.
+- **`processing`** — recipe drafted (portable zip, x86_64 + aarch64, `update github` on
+  `processing/processing4` with `tag = r"processing-\d+-([0-9.]+)"`); blocked at
+  `soar recipe resolve` because the zip bundles foreign-arch ELF helpers
+  (`Processing/lib/app/resources/modes/java/application/launch4j/bin/ld-armv6hf`, …) and
+  the resolver rejects any installed ELF not built for the target arch. Needs a soar fix
+  (check only executable payload ELFs) or an exclusion mechanism before the recipe can be
+  pinned.
