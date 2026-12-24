@@ -28,6 +28,8 @@ arch-unrestricted repos supported, audit consults the trusted keyring for source
 revert commands are recorded in the handoff Result (operator run, no sudo in the session).
 Story 10 opened — architectural drift review against the engineering + methodology
 workspaces, plus the fixes from the status report (`docs/architecture-review.md`).
+2026-12-24: all nine vendor apt sources retired by the operator — all 10 declared feeds
+are pantry-managed and the self-check is clean (`docs/feeds-audit-sample.txt`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

@@ -8,7 +8,7 @@
 | `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` and `apply`/`remove` semantics. |
 | `upgrade.md` | `pantry upgrade` dispatcher — which owner runs which command, `--yes`/`--dry-run`, feeds audit-only rule. |
 | `architecture-review.md` | The 2026-12-19 architectural drift audit against the engineering + methodology workspaces — one finding per entry: severity, evidence, verdict, proposed fix or decision number. |
-| `feeds-audit-sample.txt` | Sample `pantry feeds audit` report from the x86_64 workstation (2026-12-24) — `<id>  <state>  <owner file>` lines: nine feeds still vendor-managed, `microsoft-edge` pantry-managed; only `debian.sources` and `mx.sources` unmanaged. |
+| `feeds-audit-sample.txt` | Sample `pantry feeds audit` report from the x86_64 workstation (2026-12-24, after the vendor-file retirement) — `<id>  <state>  <owner file>` lines, all 10 feeds pantry-managed; only `debian.sources` and `mx.sources` unmanaged. |
 | `feeds-apply-sample.txt` | Sample `pantry feeds apply`/`remove` dry-run output from the x86_64 workstation (2026-12-18) — Edge would write two scoped files, Docker unmanaged conflict refused. |
 | `status-sample.txt` | Sample `pantry status` report from the x86_64 workstation (2026-12-18) — Soar missing (shown as not installed), apt upgradable set, feeds stub. |
 | `upgrade-sample.txt` | Sample `pantry upgrade --dry-run` output from the x86_64 workstation (2026-12-18) — Soar + apt commands and the feeds audit, nothing run. |

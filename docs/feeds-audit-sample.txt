@@ -1,18 +1,18 @@
-# pantry feeds audit — sample from the x86_64 workstation (2026-12-24)
-# New line shape: <id>  <state>  <owner file> — the definition lives in feeds/<id>.toml.
-# Nine feeds are still vendor-managed (migration pending); microsoft-edge is pantry-managed.
+# pantry feeds audit — sample from the x86_64 workstation (2026-12-24, after the vendor-file retirement)
+# Line shape: <id>  <state>  <owner file> — the definition lives in feeds/<id>.toml.
+# All 10 declared feeds are pantry-managed; only the distribution sources are unmanaged.
 
 $ pantry feeds audit
-charm           vendor  charm.list
-claude-desktop  vendor  claude-desktop.list
-cloudflared     vendor  cloudflared.list
-codelite        vendor  codelite.list
-dbeaver         vendor  dbeaver.list
-docker          vendor  docker.sources
-google-chrome   vendor  google-chrome.sources
+charm           pantry  pantry-charm.sources
+claude-desktop  pantry  pantry-claude-desktop.sources
+cloudflared     pantry  pantry-cloudflared.sources
+codelite        pantry  pantry-codelite.sources
+dbeaver         pantry  pantry-dbeaver.sources
+docker          pantry  pantry-docker.sources
+google-chrome   pantry  pantry-google-chrome.sources
 microsoft-edge  pantry  pantry-microsoft-edge.sources
-sublime-text    vendor  sublime-text.sources
-vscode          vendor  vscode.list
+sublime-text    pantry  pantry-sublime-text.sources
+vscode          pantry  pantry-vscode.sources
 
 unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/

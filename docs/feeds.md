@@ -135,8 +135,8 @@ and prints the removal command for the vendor copy:
 (Only keys the source names via `Signed-By` are offered for removal; a key in the global
 trusted keyring may be shared, so then only the source file is printed.)
 
-Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-24 — nine feeds
-still vendor-managed, `microsoft-edge` pantry-managed; only `debian.sources` and
+Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-24, after the
+vendor-file retirement — all 10 declared feeds pantry-managed; only `debian.sources` and
 `mx.sources` unmanaged).
 
 
