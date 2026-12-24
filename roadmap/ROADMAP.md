@@ -33,7 +33,8 @@ are pantry-managed and the self-check is clean (`docs/feeds-audit-sample.txt`). 
 packages batch 3: `flameshot` 15.0.0 (x86_64 AppImage) and `tor-browser` 16.0.4 (x86_64 +
 aarch64 tarball, `update html` from the torproject JSON feed) added and pinned; both
 verified in a throwaway prefix (`flameshot --version` → v15.0.0; tor-browser installs
-`Browser/` + `start-tor-browser.desktop`).
+`Browser/` + `start-tor-browser.desktop`). `filezilla` now wraps the `ivan-hc/FileZilla-appimage` rebuild (pinned
+`20261220-013431`; verified in a throwaway prefix: `FileZilla 3.72.1`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
