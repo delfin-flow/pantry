@@ -50,12 +50,12 @@ recipe kind.
 
 ## Deferred
 
-- **CLI output follow-ups** (`roadmap/followups/2026-12-19-cli-output.md`): `--json` machine output for
-  `status`/`feeds audit` (needs a decision: output contract first), and `--quiet`/`--verbose`.
-- **Architecture-review follow-ups** (`roadmap/followups/2026-12-19-architecture-review.md`):
-  the non-trivial findings from `docs/architecture-review.md` (upgrade feeds audit stream,
-  error/exit-code grammar mismatches, `--` separator inconsistency, CI pinning, binary-level
-  contract tests).
+- **CLI `--json` machine output** for `status`/`feeds audit` — deferred (2026-12-24): no
+  consumer exists; it is a new output contract (decision first, inv. 9). Detail:
+  `roadmap/followups/2026-12-19-cli-output.md`. `--quiet`/`--verbose` likewise deferred until a
+  real consumer asks.
+- **AR-05 typed error enum** — not planned; trigger to revisit is parser growth. Detail:
+  `docs/architecture-review.md` AR-05. The architecture-review followup is closed otherwise.
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.

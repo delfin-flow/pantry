@@ -1,7 +1,8 @@
 # Follow-up — architecture review items (2026-12-19)
 
-- **Status:** open queue — the detail and evidence live in `docs/architecture-review.md`
-  (one finding per `AR-NN` entry); this file is the work order.
+- **Status:** closed 2026-12-24 — every finding is delivered except AR-05, which is not
+  planned. The detail and evidence live in `docs/architecture-review.md` (one finding per
+  `AR-NN` entry).
 - **Trigger:** story 10 architectural drift audit against the engineering + methodology
   workspaces. Fixed in story 10: `HELP_UPGRADE` wiring/clippy clean, README/AGENTS/docs
   refresh, proposal-equivalence decision, std-only decision (0003), commit grammar
@@ -54,10 +55,10 @@
   reads `soar info --count` directly (unavailable on failure); `docs/index.md` and the
   architecture-review note updated.
 
-## Queued — pick in this order
+## Not planned
 
-1. **AR-05 (Low, deferred)** — typed error enum if parsers grow; the review judged the
-   current `Result<_, String>` acceptable at the CLI edge today.
+- **AR-05 (Low)** — typed error enum: the review judged the current `Result<_, String>`
+  acceptable at the CLI edge; trigger to revisit = the parsers grow. No code change.
 
 ## Not in this queue
 

@@ -1,6 +1,7 @@
 # Follow-up — CLI output conventions pass (2026-12-19)
 
-- **Status:** done — surgical pass in `v0.3.6`; the two deferred items below are **not** done.
+- **Status:** delivered in `v0.3.6`; the two deferred items below are **not** done and stay
+  deferred until a consumer exists (confirmed 2026-12-24).
 - **Trigger:** analysis of the pantry CLI against the CLI-output research
   (`/development/llm_profiles/workspaces/text/researches/cli-output-text-conventions/`).
 
@@ -22,10 +23,10 @@
 
 ### `--json` machine output for `status` and `feeds audit`
 
-- **Why deferred:** it is a new output contract, not an output tweak — engineering invariant 9
-  (contract before implementation) says the schema is written before the code, and the two
-  commands need a small decision entry (`decisions/0003-…`) for field names, framing (one
-  JSON document vs JSON Lines), and stability promise.
+- **Why deferred:** no consumer exists (confirmed 2026-12-24) — and it is a new output
+  contract, not a tweak: engineering invariant 9 (contract before implementation) says the
+  schema is written before the code, via a decision entry for field names, framing (one JSON
+  document vs JSON Lines), and stability promise. Reopen only when a consumer asks.
 - **Scope when picked up:** `status --json`, `feeds audit --json` — one JSON document on
   stdout, no diagnostics/self-check lines on stdout (self-check already goes to stderr), same
   exit codes; zero-dependency JSON escaping (no serde in this crate); tests for both shapes;
