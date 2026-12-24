@@ -1,18 +1,18 @@
-# pantry feeds audit — sample from the x86_64 workstation (2026-12-19)
-# All 10 feeds declared; eight vendors + Docker still through their vendor files (migration pending),
-# Microsoft Edge through its pantry-managed file.
+# pantry feeds audit — sample from the x86_64 workstation (2026-12-24)
+# New line shape: <id>  <state>  <owner file> — the definition lives in feeds/<id>.toml.
+# Nine feeds are still vendor-managed (migration pending); microsoft-edge is pantry-managed.
 
 $ pantry feeds audit
-charm — suites * · components * · archs all · https://repo.charm.sh/apt/
-claude-desktop — suites stable · components main · archs amd64, arm64 · https://downloads.claude.ai/claude-desktop/apt/stable
-cloudflared — suites any · components main · archs all · https://pkg.cloudflare.com/cloudflared
-codelite — suites trixie · components devel · archs all · https://repos.codelite.org/debian/
-dbeaver — suites / · components (none) · archs all · https://dbeaver.io/debs/dbeaver-ce
-docker — suites trixie · components stable · archs amd64, arm64 · https://download.docker.com/linux/debian
-google-chrome — suites stable · components main · archs amd64 · https://dl.google.com/linux/chrome-stable/deb/
-microsoft-edge — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/edge
-sublime-text — suites apt/stable/ · components (none) · archs all · https://download.sublimetext.com/
-vscode — suites stable · components main · archs amd64 · https://packages.microsoft.com/repos/code
+charm           vendor  charm.list
+claude-desktop  vendor  claude-desktop.list
+cloudflared     vendor  cloudflared.list
+codelite        vendor  codelite.list
+dbeaver         vendor  dbeaver.list
+docker          vendor  docker.sources
+google-chrome   vendor  google-chrome.sources
+microsoft-edge  pantry  pantry-microsoft-edge.sources
+sublime-text    vendor  sublime-text.sources
+vscode          vendor  vscode.list
 
 unmanaged sources (2):
   debian.sources — http://deb.debian.org/debian/, http://security.debian.org/debian-security/

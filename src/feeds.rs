@@ -1544,49 +1544,63 @@ fn build_report(
         out.push_str("(no feed definitions)\n");
     }
 
+    let id_width = feeds.iter().map(|feed| feed.id.len()).max().unwrap_or(0);
     for feed in feeds {
         let feed_uri = normalize_uri(&feed.uri);
         let matching: Vec<&SourceStanza> = stanzas
             .iter()
             .filter(|stanza| stanza.uris.iter().any(|uri| normalize_uri(uri) == feed_uri))
             .collect();
-        let present = !matching.is_empty();
-        let enabled = matching.iter().any(|stanza| stanza.enabled);
+        let managed_name = format!("pantry-{}.sources", feed.id);
+        let managed = matching
+            .iter()
+            .any(|stanza| basename(&stanza.file) == managed_name);
+        let mut other_files: Vec<String> = Vec::new();
+        for stanza in &matching {
+            let name = basename(&stanza.file);
+            if name != managed_name && !other_files.contains(&name) {
+                other_files.push(name);
+            }
+        }
+
         let (key_status, _key_paths) =
             key_status_for(feed, &matching, trusted_keyrings, read_key);
 
-        let components = if feed.components.is_empty() {
-            "(none)".to_string()
+        // State = who owns the active source file: pantry's managed file, a vendor
+        // file, or nothing. The definition itself lives in `feeds/<id>.toml`.
+        let state = if matching.is_empty() {
+            "absent"
+        } else if managed {
+            "pantry"
         } else {
-            feed.components.join(" ")
+            "vendor"
         };
-        let archs = if feed.archs.is_empty() {
-            "all".to_string()
-        } else {
-            feed.archs.join(", ")
+        let owner = match state {
+            "absent" => "—".to_string(),
+            "pantry" => managed_name.clone(),
+            _ => other_files.join(", "),
         };
-        out.push_str(&format!(
-            "{} — suites {} · components {} · archs {} · {}",
-            feed.id,
-            feed.suites.join(" "),
-            components,
-            archs,
-            feed.uri
-        ));
-        // Only anomalies are appended; a healthy feed prints the line alone.
+
         let mut notes: Vec<String> = Vec::new();
-        if !present {
-            notes.push("not present".into());
+        if state != "absent" {
+            if key_status.as_str() != "key-matches" {
+                notes.push(key_status.as_str().into());
+            }
+            if !matching.iter().any(|stanza| stanza.enabled) {
+                notes.push("disabled".into());
+            }
         }
-        if key_status.as_str() != "key-matches" {
-            notes.push(key_status.as_str().into());
-        }
-        if present && !enabled {
-            notes.push("disabled".into());
+        if managed && !other_files.is_empty() {
+            notes.push(format!("duplicate: {}", other_files.join(", ")));
         }
         if feed.paid {
             notes.push("paid (gated)".into());
         }
+
+        out.push_str(&format!(
+            "{:<id_width$}  {:<6}  {}",
+            feed.id, state, owner
+        ));
         if !notes.is_empty() {
             out.push_str(&format!(" — {}", notes.join(", ")));
         }
@@ -2159,9 +2173,8 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(matching_report.contains("demo — suites stable · components main · archs amd64, arm64 · https://example.test/repo\n"));
-        assert!(matching_report
-            .contains("absent-feed — suites stable · components main · archs amd64, arm64 · https://absent.test/repo — not present, key-absent"));
+        assert!(matching_report.contains("vendor  demo.sources\n"));
+        assert!(matching_report.contains("absent-feed  absent  —\n"));
         assert!(matching_report.contains("unmanaged sources (1):"));
         assert!(matching_report.contains("other.sources — https://other.test/repo"));
         assert!(!matching_report.contains("demo.sources —"));
@@ -2173,10 +2186,10 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(mismatch_report.contains("demo — suites stable · components main · archs amd64, arm64 · https://example.test/repo — key-mismatch"));
+        assert!(mismatch_report.contains("vendor  demo.sources — key-mismatch"));
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
-        assert!(absent_key_report.contains("demo — suites stable · components main · archs amd64, arm64 · https://example.test/repo — key-absent"));
+        assert!(absent_key_report.contains("vendor  demo.sources — key-absent"));
     }
 
     #[test]
@@ -2288,7 +2301,44 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
                 None
             }
         });
-        assert!(report.contains("demo — suites stable · components main · archs amd64, arm64 · https://example.test/repo\n"));
+        assert!(report.contains("demo  vendor  demo.list\n"));
+    }
+
+    #[test]
+    fn report_states_pantry_owner_and_duplicate() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let pantry_key = "/etc/apt/keyrings/pantry-demo.asc";
+        let managed_only = vec![SourceStanza {
+            file: "/etc/apt/sources.list.d/pantry-demo.sources".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![pantry_key.into()],
+        }];
+        let report = build_report(std::slice::from_ref(&feed), &managed_only, &[], &|path| {
+            if path == pantry_key {
+                Some(SYNTHETIC_KEY.as_bytes().to_vec())
+            } else {
+                None
+            }
+        });
+        assert!(report.contains("demo  pantry  pantry-demo.sources\n"));
+
+        // A vendor copy next to pantry's file is flagged as a duplicate.
+        let mut both = managed_only.clone();
+        both.push(SourceStanza {
+            file: "/etc/apt/sources.list.d/demo.list".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![],
+        });
+        let report = build_report(&[feed], &both, &[], &|path| {
+            if path == pantry_key {
+                Some(SYNTHETIC_KEY.as_bytes().to_vec())
+            } else {
+                None
+            }
+        });
+        assert!(report.contains("pantry  pantry-demo.sources — duplicate: demo.list"));
     }
 
     #[test]
@@ -2315,7 +2365,7 @@ Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
             &[],
             &|_| None,
         );
-        assert!(report.contains("components (none) · archs all"));
+        assert!(report.contains("vendor  sublime-text.sources"));
     }
 
     #[test]
@@ -2329,7 +2379,7 @@ Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
             signed_by: vec![],
         }];
         let report = build_report(&[feed], &stanzas, &[], &|_| None);
-        assert!(report.contains("demo — suites stable · components main · archs amd64, arm64 · https://example.test/repo — key-absent, disabled, paid (gated)"));
+        assert!(report.contains("demo  vendor  demo.sources — key-absent, disabled, paid (gated)"));
     }
 
     fn temp_dir(label: &str) -> PathBuf {

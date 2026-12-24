@@ -103,21 +103,28 @@ definitions cannot be loaded. It parses
 `/etc/apt/sources.list`, and for each declared feed prints:
 
 ```
-<id> — suites <…> · components <…> · archs <…> · <uri> [— anomaly list]
+<id>  <state>  <owner file>
 ```
 
-One line per feed: the declaration (URI, suites, components, archs). Only anomalies are
-appended — `not present`, `key-mismatch`/`key-absent`, `disabled`, `paid (gated)`; a healthy
-feed prints the line alone.
+One line per feed; the definition (`suites`/`components`/`archs`/`uri`) stays in
+`feeds/<id>.toml` and is not repeated. `<state>` says who owns the active source file:
+
+- `pantry` — `/etc/apt/sources.list.d/pantry-<id>.sources` (pantry-managed);
+- `vendor` — the vendor's own source file (`<owner file>` names it; migration pending);
+- `absent` — no source file carries the declared URI (`—`).
+
+Notes are appended only when something is off — `key-mismatch`/`key-absent`, `disabled`,
+`duplicate: <file>`, `paid (gated)`; a healthy feed prints the three columns alone.
+Example: `microsoft-edge  pantry  pantry-microsoft-edge.sources`.
 
 Key status compares the fingerprints of the keys the matching source references through
 `Signed-By` (and `/etc/apt/keyrings/pantry-<id>.asc`) with the declared trust anchors. When
 a source has no `Signed-By`, audit consults the global trusted keyring
-(`/etc/apt/trusted.gpg` + `/etc/apt/trusted.gpg.d/*.asc|*.gpg`) the same way apt does, and
-reports the matching key path. After the declared feeds, every present source with no
-matching definition is listed as `unmanaged`; if an unmanaged source carries the **same
-key** as a declared feed (a vendor file next to pantry's, e.g. written by a vendor `.deb`
-install), audit marks it a duplicate and prints the removal command for the vendor copy:
+(`/etc/apt/trusted.gpg` + `/etc/apt/trusted.gpg.d/*.asc|*.gpg`) the same way apt does. After
+the declared feeds, every present source with no matching definition is listed as
+`unmanaged`; if an unmanaged source carries the **same key** as a declared feed (a vendor
+file next to pantry's, e.g. written by a vendor `.deb` install), audit marks it a duplicate
+and prints the removal command for the vendor copy:
 
 ```
   microsoft-edge.sources — https://packages.microsoft.com/repos/edge-stable
@@ -126,13 +133,11 @@ install), audit marks it a duplicate and prints the removal command for the vend
 ```
 
 (Only keys the source names via `Signed-By` are offered for removal; a key in the global
-trusted keyring may be shared, so then only the source file is printed.) Empty
-`components`/`archs` are rendered as `(none)` / `all` in the report.
+trusted keyring may be shared, so then only the source file is printed.)
 
-Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-19, **before**
-the vendor-file retirement — all 10 declared feeds are present and key-matches, the eight
-batch-2 vendors plus Docker still through their vendor files, Microsoft Edge through its
-pantry-managed file; only `debian.sources` and `mx.sources` are unmanaged).
+Sample report from the workstation: `docs/feeds-audit-sample.txt` (2026-12-24 — nine feeds
+still vendor-managed, `microsoft-edge` pantry-managed; only `debian.sources` and
+`mx.sources` unmanaged).
 
 
 ## `pantry feeds apply` / `pantry feeds remove` (write path)

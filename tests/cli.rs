@@ -175,7 +175,7 @@ fn feeds_audit_prints_report_on_stdout_and_skips_self_check() {
         &[("PANTRY_FEEDS_DIR", feeds.to_str().unwrap())],
     );
     assert!(out.status.success());
-    assert!(stdout(&out).contains(&format!("{FEED_ID} — suites stable")));
+    assert!(stdout(&out).contains(&format!("{FEED_ID}  absent  —")));
     assert_eq!(stderr(&out), "");
     let _ = fs::remove_dir_all(&dir);
 }
@@ -265,9 +265,9 @@ fn upgrade_dry_run_keeps_the_feeds_audit_on_stdout() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let text = stdout(&out);
     assert!(text.starts_with("pantry upgrade (dry-run)"));
-    assert!(text.contains(&format!("{FEED_ID} — suites stable")));
+    assert!(text.contains(&format!("{FEED_ID}  absent  —")));
     assert!(text.contains("Summary"));
-    assert!(!stderr(&out).contains(&format!("{FEED_ID} — suites stable")));
+    assert!(!stderr(&out).contains(&format!("{FEED_ID}  absent  —")));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -297,7 +297,7 @@ fn upgrade_live_keeps_the_feeds_audit_off_stdout() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(stdout(&out), "", "live upgrade must not write to stdout");
     let err = stderr(&out);
-    assert!(err.contains(&format!("{FEED_ID} — suites stable")));
+    assert!(err.contains(&format!("{FEED_ID}  absent  —")));
     assert!(err.contains("result: ok"));
     let _ = fs::remove_dir_all(&dir);
 }
