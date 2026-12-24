@@ -147,7 +147,13 @@ still vendor-managed, `microsoft-edge` pantry-managed; only `debian.sources` and
 - Refuses an existing **unmanaged** source whose URI matches the feed (for example the
   workstation's vendor-configured `/etc/apt/sources.list.d/docker.sources`) — it reports
   the file and stops rather than duplicating or overwriting it. Only
-  `pantry-<id>.sources` is considered pantry-managed for that id.
+  `pantry-<id>.sources` is considered pantry-managed for that id. After the `hint:` line it
+  prints a ready-to-run removal line per conflict:
+  `sudo rm -f '<source file>' '<key>'…` — the key the source names via `Signed-By` is
+  included only when no other source file references it; a source authenticated by the
+  global trusted keyring offers a keyring file only when all of its keys belong to the
+  feed's declared anchors. A conflict in `/etc/apt/sources.list` prints an `edit` line
+  instead — pantry never offers to delete that shared file.
 - Paid/licence-gated feeds (`paid = true`) require `--allow-paid`; they are never enabled
   by default.
 - Writes exactly two files: `/etc/apt/sources.list.d/pantry-<id>.sources` (deb822 `Types`,

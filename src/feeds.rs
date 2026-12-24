@@ -870,6 +870,16 @@ fn key_file_content(key: &str) -> String {
     }
 }
 
+/// All source stanzas currently configured on the host: every file in
+/// `/etc/apt/sources.list.d/` plus `/etc/apt/sources.list`.
+fn current_source_stanzas(sources_dir: &Path, sources_list: &Path) -> Vec<SourceStanza> {
+    let mut stanzas = scan_sources(sources_dir);
+    if let Ok(content) = fs::read_to_string(sources_list) {
+        stanzas.extend(parse_one_line(&content, &sources_list.display().to_string()));
+    }
+    stanzas
+}
+
 /// Existing sources whose URI matches a declared feed but whose file is not
 /// `pantry-<id>.sources` (e.g. Docker's vendor-configured `docker.sources`).
 pub(crate) fn unmanaged_conflicts(
@@ -877,10 +887,7 @@ pub(crate) fn unmanaged_conflicts(
     sources_dir: &Path,
     sources_list: &Path,
 ) -> Vec<SourceStanza> {
-    let mut stanzas = scan_sources(sources_dir);
-    if let Ok(content) = fs::read_to_string(sources_list) {
-        stanzas.extend(parse_one_line(&content, &sources_list.display().to_string()));
-    }
+    let stanzas = current_source_stanzas(sources_dir, sources_list);
     let pantry_name = format!("pantry-{}.sources", feed.id);
     let feed_uri = normalize_uri(&feed.uri);
     stanzas
@@ -896,6 +903,63 @@ pub(crate) fn unmanaged_conflicts(
                 .map(|name| name == pantry_name)
                 .unwrap_or(false);
             same_uri && !managed_name
+        })
+        .collect()
+}
+
+/// Ready-to-run removal command for each unmanaged conflict blocking `feeds apply`.
+/// The source file goes; a key the source names via `Signed-By` is added when no other
+/// source references it; a source authenticated by the global trusted keyring gets the
+/// keyring files whose keys all belong to this feed's declared anchors. Never offers to
+/// delete `/etc/apt/sources.list` itself — that file is shared, so the line is an edit.
+fn conflict_removal_lines(
+    feed: &FeedDef,
+    conflicts: &[SourceStanza],
+    all: &[SourceStanza],
+    trusted_keyrings: &[String],
+    read_key: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Vec<String> {
+    conflicts
+        .iter()
+        .map(|conflict| {
+            if conflict.file == APT_SOURCES_LIST {
+                return format!(
+                    "  edit {} — remove the matching '{}' line",
+                    shell_quote(&conflict.file),
+                    normalize_uri(&feed.uri)
+                );
+            }
+            let mut parts: Vec<String> = vec![shell_quote(&conflict.file)];
+            if conflict.signed_by.is_empty() {
+                for path in trusted_keyrings {
+                    if path == APT_TRUSTED_KEYRING {
+                        continue;
+                    }
+                    let Some(bytes) = read_key(path) else { continue };
+                    let Ok(found) = pgp::fingerprints(&bytes) else { continue };
+                    let all_ours = !found.is_empty()
+                        && found.iter().all(|fingerprint| {
+                            feed.fingerprints
+                                .iter()
+                                .any(|declared| declared.eq_ignore_ascii_case(fingerprint))
+                        });
+                    let quoted = shell_quote(path);
+                    if all_ours && !parts.contains(&quoted) {
+                        parts.push(quoted);
+                    }
+                }
+            } else {
+                for key in &conflict.signed_by {
+                    let shared = all.iter().any(|stanza| {
+                        stanza.file != conflict.file && stanza.signed_by.contains(key)
+                    });
+                    let quoted = shell_quote(key);
+                    if !shared && !parts.contains(&quoted) {
+                        parts.push(quoted);
+                    }
+                }
+            }
+            format!("  sudo rm -f {}", parts.join(" "))
         })
         .collect()
 }
@@ -1213,6 +1277,17 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
             );
         }
         eprintln!("hint: remove or disable that source first — pantry will not overwrite it");
+        let stanzas = current_source_stanzas(sources_dir, Path::new(APT_SOURCES_LIST));
+        let trusted = trusted_keyring_paths();
+        for line in conflict_removal_lines(
+            feed,
+            &conflicts,
+            &stanzas,
+            &trusted,
+            &|path| fs::read(path).ok(),
+        ) {
+            eprintln!("{line}");
+        }
         return ExitCode::from(1);
     }
 
@@ -2190,6 +2265,93 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
 
         let absent_key_report = build_report(&feeds, &stanzas, &[], &|_| None);
         assert!(absent_key_report.contains("vendor  demo.sources — key-absent"));
+    }
+
+    #[test]
+    fn conflict_removal_lines_cover_sole_key_shared_key_trusted_keyring_and_sources_list() {
+        let feed = FeedDef::parse(&feed_fixture("demo", "")).unwrap();
+        let conflict = SourceStanza {
+            file: "/etc/apt/sources.list.d/demo.list".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec!["/etc/apt/keyrings/demo.gpg".into()],
+        };
+        let lines = conflict_removal_lines(
+            &feed,
+            std::slice::from_ref(&conflict),
+            std::slice::from_ref(&conflict),
+            &[],
+            &|_| None,
+        );
+        assert_eq!(
+            lines,
+            vec!["  sudo rm -f '/etc/apt/sources.list.d/demo.list' '/etc/apt/keyrings/demo.gpg'"]
+        );
+
+        // A key another source file still references is left alone.
+        let other = SourceStanza {
+            file: "/etc/apt/sources.list.d/other.list".into(),
+            uris: vec!["https://other.test/repo".into()],
+            enabled: true,
+            signed_by: vec!["/etc/apt/keyrings/demo.gpg".into()],
+        };
+        let lines = conflict_removal_lines(
+            &feed,
+            std::slice::from_ref(&conflict),
+            &[conflict.clone(), other],
+            &[],
+            &|_| None,
+        );
+        assert_eq!(
+            lines,
+            vec!["  sudo rm -f '/etc/apt/sources.list.d/demo.list'"]
+        );
+
+        // Global trusted keyring: only a keyring file whose keys all belong to the feed.
+        let global = SourceStanza {
+            file: "/etc/apt/sources.list.d/demo.list".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![],
+        };
+        let trusted = vec![
+            "/etc/apt/trusted.gpg".to_string(),
+            "/etc/apt/trusted.gpg.d/demo.asc".to_string(),
+            "/etc/apt/trusted.gpg.d/debian.asc".to_string(),
+        ];
+        let lines = conflict_removal_lines(
+            &feed,
+            std::slice::from_ref(&global),
+            std::slice::from_ref(&global),
+            &trusted,
+            &|path| {
+                if path == "/etc/apt/trusted.gpg.d/demo.asc" {
+                    Some(SYNTHETIC_KEY.as_bytes().to_vec())
+                } else {
+                    None
+                }
+            },
+        );
+        assert_eq!(
+            lines,
+            vec!["  sudo rm -f '/etc/apt/sources.list.d/demo.list' '/etc/apt/trusted.gpg.d/demo.asc'"]
+        );
+
+        // A sources.list conflict is an edit, never an rm of the shared file.
+        let list = SourceStanza {
+            file: "/etc/apt/sources.list".into(),
+            uris: vec!["https://example.test/repo".into()],
+            enabled: true,
+            signed_by: vec![],
+        };
+        let lines = conflict_removal_lines(
+            &feed,
+            std::slice::from_ref(&list),
+            std::slice::from_ref(&list),
+            &[],
+            &|_| None,
+        );
+        assert!(lines[0].starts_with("  edit '/etc/apt/sources.list'"), "{}", lines[0]);
     }
 
     #[test]
