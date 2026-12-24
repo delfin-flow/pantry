@@ -50,7 +50,8 @@ verified in a throwaway prefix (`flameshot --version` → v15.0.0; tor-browser i
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
-building any binary · apt/deb stream · artifact mirroring · custom delta protocol · daemon or
+building any binary at install time (packaging builds outside the install allowed, decision
+0007) · apt/deb stream · artifact mirroring · custom delta protocol · daemon or
 tray app · Flatpak/Snap/Homebrew/Nix · owning dpkg state · pantry profiles · the `script`
 recipe kind.
 
@@ -65,7 +66,11 @@ recipe kind.
 - Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
   `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
-- `FileZilla` / `FreeFileSync` stale `/opt` installs (`~/Apps/PENDING.md`) — recipes exist from story 04 but are `disabled` (expiring signed URL / self-extracting installer); still pending. FileZilla has a pinnable wrapper AppImage (`ivan-hc/FileZilla-appimage`); FreeFileSync has no pinnable artifact and building it in our CI would violate the "nothing is built" model — needs a decision.
+- `FreeFileSync` stale `/opt` install (`~/Apps/PENDING.md`) — upstream ships only a
+  self-extracting `.run`; the recipe stays `disabled`. Route if taken up: own packaging
+  repo (AppImage rebuild, decision 0007) or pkgforge/builds. `FileZilla` is now covered via
+  the `ivan-hc/FileZilla-appimage` AppImage recipe (pinned `20261220-013431`, FileZilla
+  3.72.1), so its stale `/opt` copy is replaced by `soar install filezilla`.
 - **`processing`** — recipe drafted (portable zip, x86_64 + aarch64, `update github` on
   `processing/processing4` with `tag = r"processing-\d+-([0-9.]+)"`); blocked at
   `soar recipe resolve` because the zip bundles foreign-arch ELF helpers

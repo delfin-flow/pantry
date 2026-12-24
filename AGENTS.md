@@ -11,9 +11,11 @@ for tools soarpkgs lacks, `feeds/` holds apt source definitions (uri, suites, co
 archs, key fingerprint + public key), `keys/` holds the minisign public key that signs
 the Soar index.
 
-Nothing is built anywhere: upstream ships the artifacts, CI (GitHub Actions) resolves, hashes,
-audits and signs metadata. Locally only consumption runs (`soar install`, `pantry feeds apply`,
-`apt-get upgrade`).
+**Installation never builds** (decision 0007): end users download a pinned artifact and use
+it. Packaging/builds happen outside the install — ad-hoc in Docker or in GitHub Actions
+(including aarch64); self-built artifacts are release assets of their own packaging repo
+and are pinned by hash like upstream artifacts. Metadata goes to GitHub Releases; artifacts
+stay upstream; CI resolves, hashes, audits and signs metadata.
 
 ## Navigation
 

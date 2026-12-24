@@ -1,0 +1,10 @@
+date = "2026-12-20T01:34:41Z"
+
+artifact x86_64 {
+  url    = "https://github.com/ivan-hc/FileZilla-appimage/releases/download/20261220-013431/FileZilla_3.72.1-4-archimage5.0-x86_64.AppImage"
+  format = appimage
+  abi    = bundled
+  blake3 = "30581369e351196cfbb7fabbb0f8200dc9947d0a0e514ef5683688484234fe36"
+  sha256 = "f07f8285b31e2722d9ba52fb7c67d6df1ea92c6a7e49104c45e15642474f966a"
+  size   = 87386616
+}

@@ -44,10 +44,18 @@ state or re-resolving releases is the day it loses to apt and Soar in every edge
 
 ---
 
-## 2. Architecture: nothing is built, nothing heavy runs locally
+## 2. Architecture: installation never builds; packaging runs outside it
 
-**We build nothing, anywhere.** Upstream ships the artifacts (static musl binaries,
-AppImages, tarballs) already built for their architectures. We consume them.
+> **Amendment (decision 0007, 2026-12-24):** the "we build nothing anywhere" rule is
+> relaxed — packaging and build steps are allowed **outside** the install (ad-hoc Docker or
+> GitHub Actions, incl. aarch64; a self-built artifact lives as a release asset of its own
+> packaging repo and is pinned like upstream). **Installation** still never builds: end
+> users download a pinned artifact and use it. The per-arch metadata rule below stands
+> where upstream ships artifacts.
+
+Upstream ships the artifacts (static musl binaries, AppImages, tarballs) already built for
+their architectures. We consume them; where it ships no pinnable artifact, a packaging
+build outside the install fills the gap.
 
 - **Per-arch is a metadata property, not a build.** Each `packages/<name>/pkg.toml`
   declares `[host].supported` (e.g. `x86_64-linux`, `aarch64-linux`) and the per-arch
@@ -59,8 +67,8 @@ AppImages, tarballs) already built for their architectures. We consume them.
 - **All the "work" runs in GitHub Actions**, on both `ubuntu-24.04` and `ubuntu-24.04-arm`
   (free on public repos): resolve versions, hash, audit archives, and — critically —
   **run the arm64 binary in the arm64 job** to prove it works, so we do not even need the
-  Pi to verify. The CI container refreshes versions and keys and opens PRs; it never
-  compiles an app.
+  Pi to verify. The CI container refreshes versions and keys and opens PRs; a packaging
+  build (decision 0007) may run here too, never at install.
 - **Locally, only consumption is allowed:** `soar install/update` (download + place),
   `pantry feeds apply` (write apt config), `apt-get upgrade`. There is no local build, no
   local hash/audit/verify step. Anything that *produces or verifies* runs in CI; anything
@@ -169,7 +177,8 @@ per-artifact.
 
 ## 8. Out of scope (deliberate, revisitable)
 
-building any binary · apt/deb stream · artifact mirroring · custom delta protocol ·
+building any binary at install time (packaging builds outside the install allowed, decision
+0007) · apt/deb stream · artifact mirroring · custom delta protocol ·
 daemon or tray app · brew/nix as install or version source · Flatpak/Snap/Homebrew/Nix ·
 owning dpkg state · pantry profiles · the `script` recipe kind.
 
