@@ -153,3 +153,5 @@ Output location: `/development/pantry` commit `3fca57d` — `src/main.rs`, `src/
 `src/status.rs`, `src/upgrade.rs`, `src/pgp.rs`, `tests/cli.rs`, `docs/cli.md`,
 `docs/feeds.md`, `decisions/0006-pi-target-os.md`, `decisions/INDEX.md`,
 `roadmap/followups/2026-12-19-architecture-review.md` (no `/tmp` artifacts).
+
+Usage: 2362737 tokens total; $0.093672

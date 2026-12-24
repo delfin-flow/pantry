@@ -59,3 +59,5 @@ Done — upstream fixed the bug, so the fallback was dropped rather than replace
 Output location: `/development/pantry` — `src/status.rs`, `docs/index.md`,
 `docs/architecture-review.md`, `roadmap/followups/2026-12-19-architecture-review.md`, and this
 completed handoff note at `/development/pantry/handoffs/done/2026-12-21-04-flash-soar-json-count.md`.
+
+Usage: 433359 tokens total; $0.025967

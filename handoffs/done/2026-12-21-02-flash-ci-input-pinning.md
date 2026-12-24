@@ -96,3 +96,5 @@ Output location: `/development/pantry` commit `b4ed6f6` —
 `.github/workflows/metadata.yaml`, `.github/workflows/release.yaml`,
 `rust-toolchain.toml`, `roadmap/followups/2026-12-19-architecture-review.md`
 (no durable `/tmp` artifacts; `/tmp/soar-ci-sim` was scratch only).
+
+Usage: 2771599 tokens total; $0.094323

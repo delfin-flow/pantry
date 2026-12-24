@@ -61,3 +61,5 @@ in `roadmap/followups/2026-12-19-architecture-review.md`. `cargo test --offline`
 
 Output location: `/development/pantry` — `src/feeds.rs`, `docs/feeds.md`,
 `roadmap/followups/2026-12-19-architecture-review.md`, and this completed handoff note.
+
+Usage: 689974 tokens total; $0.033503
