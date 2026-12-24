@@ -1,0 +1,10 @@
+date = "2026-11-07T16:42:38Z"
+
+artifact x86_64 {
+  url    = "https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/Flameshot-15.0.0.x86_64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.38")
+  blake3 = "d91a41039bcec497118d036016a82e28e24b7543375cddccab5fc6a555186be2"
+  sha256 = "d84d44e5394ca3949d067b11bb2d94fafb6df51120e020598418ca1cc3ec3de2"
+  size   = 58296824
+}

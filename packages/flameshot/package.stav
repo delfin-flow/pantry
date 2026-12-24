@@ -1,0 +1,18 @@
+name        = "flameshot"
+description = "Powerful yet simple to use screenshot software"
+homepage    = ["https://flameshot.org", "https://github.com/flameshot-org/flameshot"]
+license     = "GPL-3.0-or-later"
+maintainer  = [delfinflow]
+category    = [Graphics, Utility]
+repology    = ["flameshot"]
+
+update github { repo = "flameshot-org/flameshot" }
+
+let arches: List<Arch> = [x86_64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch  = a
+    asset = "Flameshot-#{self.version}.x86_64.AppImage"
+  }
+}

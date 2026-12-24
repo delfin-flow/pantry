@@ -1,0 +1,26 @@
+name        = "tor-browser"
+description = "Privacy-focused web browser that routes traffic through the Tor network"
+homepage    = ["https://www.torproject.org/download/"]
+license     = "MPL-2.0"
+maintainer  = [delfinflow]
+category    = [Network, WebBrowser, Security]
+repology    = ["tor-browser"]
+
+update html {
+  url     = "https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json"
+  pattern = r"version[^0-9]+([0-9.]+)"
+}
+
+let arches: List<Arch> = [x86_64, aarch64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch = a
+    url  = "https://dist.torproject.org/torbrowser/#{self.version}/tor-browser-linux-#{a}-#{self.version}.tar.xz"
+    root = "tor-browser"
+    install {
+      "Browser"                   = "Browser"
+      "start-tor-browser.desktop" = "start-tor-browser.desktop"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+date = "2026-12-24T18:52:39Z"
+
+artifact aarch64 {
+  url    = "https://dist.torproject.org/torbrowser/16.0.4/tor-browser-linux-aarch64-16.0.4.tar.xz"
+  format = binary
+  abi    = glibc(min = "2.28")
+  blake3 = "7593232a512cc46a20a2848f12eba032859398bec51e1718deca8fea4c7fa5f7"
+  sha256 = "ab682eda5be62bc0341e05973c31a5f4b04fb6d7414b5c67482d058953b61c45"
+  size   = 140650864
+}
+
+artifact x86_64 {
+  url    = "https://dist.torproject.org/torbrowser/16.0.4/tor-browser-linux-x86_64-16.0.4.tar.xz"
+  format = binary
+  abi    = glibc(min = "2.18")
+  blake3 = "eb77c6df3928a516667105d0494b74c9342e8b3e157fe6a32c56d7f965ea215d"
+  sha256 = "8c2a2a21b697264e5e6fdd9d0646429db14672d2c0d0b4dae3b5c93dca121855"
+  size   = 150176148
+}
