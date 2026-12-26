@@ -36,7 +36,9 @@ verified in a throwaway prefix (`flameshot --version` → v15.0.0; tor-browser i
 `Browser/` + `start-tor-browser.desktop`). `filezilla` now wraps the `ivan-hc/FileZilla-appimage` rebuild (pinned
 `20261220-013431`; verified in a throwaway prefix: `FileZilla 3.72.1`).
 2026-12-26: `jsnetmonitor` 1.0.7 (proprietary vendor AppImage, `update html` from the
-budbrain page) added and verified (`jsNetMonitor 1.0.7 (build 1059)`).
+budbrain page) added and verified (`jsNetMonitor 1.0.7 (build 1059)`). Same day: `ventoy` 1.1.19 (release tarball, per-arch
+`install` selection — x86_64/aarch64 GUI + `tool/<arch>`) added and verified
+(`Ventoy2Disk.sh` prints its banner; run it from the package directory).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
