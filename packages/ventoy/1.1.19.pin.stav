@@ -1,0 +1,19 @@
+date = "2026-12-04T11:46:38Z"
+
+artifact aarch64 {
+  url    = "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-linux.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.17")
+  blake3 = "0532e712d2af3862559c6fce3cdb7f50f5eb173de9218a3b4c28ff460a6eb9ce"
+  sha256 = "7eaa775fc5ecaef75ee81b5f0e98c976560db8e1d4032190ea8d70144da1e4a9"
+  size   = 20287824
+}
+
+artifact x86_64 {
+  url    = "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-linux.tar.gz"
+  format = binary
+  abi    = glibc(min = "2.17")
+  blake3 = "0532e712d2af3862559c6fce3cdb7f50f5eb173de9218a3b4c28ff460a6eb9ce"
+  sha256 = "7eaa775fc5ecaef75ee81b5f0e98c976560db8e1d4032190ea8d70144da1e4a9"
+  size   = 20287824
+}
