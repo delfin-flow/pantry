@@ -35,6 +35,8 @@ aarch64 tarball, `update html` from the torproject JSON feed) added and pinned; 
 verified in a throwaway prefix (`flameshot --version` → v15.0.0; tor-browser installs
 `Browser/` + `start-tor-browser.desktop`). `filezilla` now wraps the `ivan-hc/FileZilla-appimage` rebuild (pinned
 `20261220-013431`; verified in a throwaway prefix: `FileZilla 3.72.1`).
+2026-12-26: `jsnetmonitor` 1.0.7 (proprietary vendor AppImage, `update html` from the
+budbrain page) added and verified (`jsNetMonitor 1.0.7 (build 1059)`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -72,6 +74,12 @@ recipe kind.
   repo (AppImage rebuild, decision 0007) or pkgforge/builds. `FileZilla` is now covered via
   the `ivan-hc/FileZilla-appimage` AppImage recipe (pinned `20261220-013431`, FileZilla
   3.72.1), so its stale `/opt` copy is replaced by `soar install filezilla`.
+- **`missioncenter`** — not pinnable with the current recipe tooling: the stable AppImage
+  exists only as a GitLab CI job artifact per release
+  (`…/-/jobs/<id>/artifacts/raw/MissionCenter-<ver>-x86_64.AppImage`, plus aarch64); the
+  job id is not derivable from the version, GitLab has no stable release-asset URL, and the
+  generic package registry carries only `nightly` (rolling → unpinnable). Routes: own
+  mirror/packaging repo (decision 0007) or upstream asking for release assets.
 - **`processing`** — recipe drafted (portable zip, x86_64 + aarch64, `update github` on
   `processing/processing4` with `tag = r"processing-\d+-([0-9.]+)"`); blocked at
   `soar recipe resolve` because the zip bundles foreign-arch ELF helpers
