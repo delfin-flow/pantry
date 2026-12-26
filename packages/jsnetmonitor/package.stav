@@ -1,0 +1,20 @@
+name        = "jsnetmonitor"
+description = "Live traffic of every network device, connection and program"
+homepage    = ["https://www.budbrain.de/budbrain-software/"]
+license     = "LicenseRef-Proprietary"
+maintainer  = [delfinflow]
+category    = [Network, Monitor]
+
+update html {
+  url     = "https://www.budbrain.de/budbrain-software/"
+  pattern = r"jsnetmonitor-([0-9.]+)-x86_64\.AppImage"
+}
+
+let arches: List<Arch> = [x86_64]
+
+for a in arches {
+  artifact "#{a}" {
+    arch = a
+    url  = "https://www.budbrain.de/appimage/jsnetmonitor-#{self.version}-x86_64.AppImage"
+  }
+}

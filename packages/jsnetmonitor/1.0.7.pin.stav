@@ -1,0 +1,10 @@
+date = "2026-12-26T16:57:31Z"
+
+artifact x86_64 {
+  url    = "https://www.budbrain.de/appimage/jsnetmonitor-1.0.7-x86_64.AppImage"
+  format = appimage
+  abi    = glibc(min = "2.34")
+  blake3 = "478a9b95ae3d6c39a0fa2f89384a0ebd253083e420022259fd5f80c9d9539a0f"
+  sha256 = "4234d550fa2f873ea375be0124f519fc13fa44e8f6ec4f66dec1cbb4a4892ad5"
+  size   = 15178232
+}
