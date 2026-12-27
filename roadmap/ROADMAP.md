@@ -61,6 +61,10 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   profile policy. v0.6.1 (decision 0013): a profile pin's version wins over any other
   installed copy and the conflicting copy is reported shadowed (owner removal command
   printed; pantry never removes); coverage pass — more unit + integration tests.
+  v0.6.2 (decision 0014): `pantry audit` adds a `Pinned versions (N)` drift section for the
+  effective pins (profiles + host config); host `[pin]` stays above profiles and every
+  host-vs-profile overlap is reported (`note: host config overrides profile …`) in status,
+  audit, `profile show` and `profile apply`.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

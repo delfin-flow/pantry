@@ -682,6 +682,26 @@ fn profile_active_merge_later_wins_and_host_pin_overrides() {
     let status = run(&["status"], &envs);
     let text = stdout(&status);
     assert!(text.contains("filezilla 9.9"), "{text}");
-    assert!(!text.contains("filezilla 2.0"), "{text}");
+    assert!(text.contains("note: host config overrides profile 'acme' pin filezilla 2.0 → 9.9"), "{text}");
+
+    // audit checks the pinned versions too and reports the host/profile overlap
+    let audit = run(&["audit"], &envs);
+    assert!(audit.status.success(), "{}", stderr(&audit));
+    let audit_text = stdout(&audit);
+    assert!(audit_text.contains("Pinned versions (1)"), "{audit_text}");
+    assert!(audit_text.contains("filezilla 9.9"), "{audit_text}");
+    assert!(
+        audit_text.contains("note: host config overrides profile 'acme' pin filezilla 2.0 → 9.9"),
+        "{audit_text}"
+    );
+
+    // profile show names the host-config override of its own pin
+    let show = run(&["profile", "show", "acme"], &envs);
+    assert!(show.status.success(), "{}", stderr(&show));
+    assert!(
+        stdout(&show).contains("host config overrides profile 'acme' pin filezilla 2.0 → 9.9"),
+        "{}",
+        stdout(&show)
+    );
     let _ = fs::remove_dir_all(&dir);
 }

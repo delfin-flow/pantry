@@ -643,6 +643,16 @@ fn run(verbose: bool) -> Result<(), String> {
     if !policy.missing.is_empty() {
         println!();
     }
+    if !policy.pins.is_empty() {
+        println!("Pinned versions ({})", policy.pins.len());
+        for status in crate::profile::evaluate(&policy.pins, &policy) {
+            println!("  {}", crate::profile::plan_line(&status));
+        }
+        for line in crate::profile::override_lines(&policy.overrides) {
+            println!("  note: {line}");
+        }
+        println!();
+    }
 
     if items.is_empty() {
         println!("nothing unmanaged found");

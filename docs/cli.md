@@ -35,7 +35,11 @@ conventions research in the text workspace; applied here).
   names) and `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
   the channel has it, otherwise reported missing). `--verbose` adds candidates tried,
   matched package/versions/repos, the wrong-match issue link and the full request URL.
-  `install.sh` runs it as its last step.
+  `install.sh` runs it as its last step. When pins are configured (active profiles and/or
+  host `[pin]`) the report also has a `Pinned versions (N)` section: each pinned app's
+  installed state, the migration command (or unavailable reason) and any shadowed copy —
+  plus `note: host config overrides profile '<id>' pin …` lines when the host config
+  replaces a profile pin with another version.
 - **Profiles:** `pantry profile list | show <id> | test <id> | apply <id> [--dry-run]` —
   shared TOML policy files (`[pin]`, `[channels] soar/feeds`, `[audit] ignore`, optional
   `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
@@ -48,7 +52,9 @@ conventions research in the text workspace; applied here).
   wins over any other installed copy: a conflicting copy is reported as
   `shadowed: apt <version> (remove manually: sudo apt-get remove <pkg>)` (or the Soar copy
   when apt is the source) — pantry reports, never removes. `status` shows the active
-  profile's pin states; `audit` uses the effective ignore/pin policy.
+  profile's pin states; `audit` uses the effective ignore/pin policy. Host `[pin]` outranks
+  profiles and every overlap (different version) is reported as a `note:` line in
+  `status`, `audit`, `profile show` and `profile apply`.
 - **Config commands:** `pantry config test` validates `~/.config/pantry/config.toml` and
   prints the path + counts; `pantry config fresh [--force]` writes the example config
   (refuses an existing file unless `--force`, which keeps it as `config.toml.bak`);

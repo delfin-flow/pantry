@@ -201,6 +201,15 @@ pub fn find(id: &str) -> Result<Option<Profile>, String> {
 }
 
 /// The merged policy of the host config + its active profiles.
+/// A host-config pin that deliberately overrides a profile's pin (local testing wins).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinOverride {
+    pub package: String,
+    pub profile_id: String,
+    pub profile_version: String,
+    pub host_version: String,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Policy {
     pub active: Vec<String>,
@@ -209,6 +218,62 @@ pub struct Policy {
     pub ignore: Vec<String>,
     pub soar_channels: Vec<String>,
     pub feeds: Vec<String>,
+    /// Host-config pins that override a profile pin with a different version.
+    pub overrides: Vec<PinOverride>,
+}
+
+/// Merge pin layers (earlier layers are overridden by later ones), then apply the host
+/// config last. Overrides where the host config replaces a profile pin with a different
+/// version are recorded so pantry can tell the user about the overlap.
+pub fn merge_pins(
+    layers: &[(&str, &[(String, String)])],
+    host_pins: &[(String, String)],
+) -> (Vec<(String, String)>, Vec<PinOverride>) {
+    let mut pins: Vec<(String, String)> = Vec::new();
+    let mut origin: Vec<(String, String, String)> = Vec::new(); // (pkg, ver, profile id)
+    for (id, layer) in layers {
+        for (pkg, version) in *layer {
+            pins.retain(|(name, _)| name != pkg);
+            pins.push((pkg.clone(), version.clone()));
+            origin.retain(|(name, _, _)| name != pkg);
+            origin.push((pkg.clone(), version.clone(), (*id).to_string()));
+        }
+    }
+    let mut overrides = Vec::new();
+    for (pkg, host_version) in host_pins {
+        let profile_origin = origin.iter().find(|(name, _, _)| name == pkg);
+        if let Some((_, profile_version, profile_id)) = profile_origin {
+            if profile_version != host_version {
+                overrides.push(PinOverride {
+                    package: pkg.clone(),
+                    profile_id: profile_id.clone(),
+                    profile_version: profile_version.clone(),
+                    host_version: host_version.clone(),
+                });
+            }
+        }
+        pins.retain(|(name, _)| name != pkg);
+        pins.push((pkg.clone(), host_version.clone()));
+    }
+    (pins, overrides)
+}
+
+/// The human-readable lines for host-over-profile pin overrides.
+pub fn override_lines(overrides: &[PinOverride]) -> Vec<String> {
+    overrides
+        .iter()
+        .map(|o| {
+            format!(
+                "host config overrides profile '{}' pin {} {} → {}",
+                o.profile_id, o.package, o.profile_version, o.host_version
+            )
+        })
+        .collect()
+}
+
+/// Overrides a single profile's pins against the host config pins (`profile show`).
+pub fn overrides_for(profile: &Profile, host_pins: &[(String, String)]) -> Vec<PinOverride> {
+    merge_pins(&[(&profile.id, &profile.pins)], host_pins).1
 }
 
 pub fn effective(config: &Config) -> Result<Policy, String> {
@@ -217,14 +282,12 @@ pub fn effective(config: &Config) -> Result<Policy, String> {
         active: config.active_profiles.clone(),
         ..Default::default()
     };
+    let mut layers: Vec<(&str, &[(String, String)])> = Vec::new();
     for id in &config.active_profiles {
         match all.iter().find(|profile| &profile.id == id) {
             None => policy.missing.push(id.clone()),
             Some(profile) => {
-                for (pkg, version) in &profile.pins {
-                    policy.pins.retain(|(name, _)| name != pkg);
-                    policy.pins.push((pkg.clone(), version.clone()));
-                }
+                layers.push((profile.id.as_str(), profile.pins.as_slice()));
                 for entry in &profile.ignore {
                     if !policy.ignore.contains(entry) {
                         policy.ignore.push(entry.clone());
@@ -242,11 +305,11 @@ pub fn effective(config: &Config) -> Result<Policy, String> {
             }
         }
     }
-    // the host config is the most local layer: it wins over every profile
-    for (pkg, version) in &config.pins {
-        policy.pins.retain(|(name, _)| name != pkg);
-        policy.pins.push((pkg.clone(), version.clone()));
-    }
+    // the host config is the most local layer: it wins over every profile, and overlaps
+    // with different versions are recorded so commands can tell the user
+    let (pins, overrides) = merge_pins(&layers, &config.pins);
+    policy.pins = pins;
+    policy.overrides = overrides;
     for entry in &config.ignore {
         if !policy.ignore.contains(entry) {
             policy.ignore.push(entry.clone());
@@ -782,6 +845,9 @@ fn show(rest: &[String], config: &Config) -> ExitCode {
     if !profile.ignore.is_empty() {
         println!("  audit ignore: {}", profile.ignore.join(", "));
     }
+    for line in override_lines(&overrides_for(&profile, &config.pins)) {
+        println!("  note: {line}");
+    }
     ExitCode::SUCCESS
 }
 
@@ -860,11 +926,7 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
         say(String::new());
     }
     // The named profile's pins, with the host config's own pins overriding (host is last).
-    let mut pins = profile.pins.clone();
-    for (pkg, version) in &config.pins {
-        pins.retain(|(name, _)| name != pkg);
-        pins.push((pkg.clone(), version.clone()));
-    }
+    let (pins, overrides) = merge_pins(&[(&profile.id, &profile.pins)], &config.pins);
     let policy = Policy {
         active: vec![profile.id.clone()],
         missing: Vec::new(),
@@ -872,6 +934,7 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
         ignore: profile.ignore.clone(),
         soar_channels: profile.soar_channels.clone(),
         feeds: profile.feeds.clone(),
+        overrides: Vec::new(),
     };
     let statuses = evaluate(&pins, &policy);
     say("plan".to_string());
@@ -918,6 +981,9 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
                 say(format!("  {}", plan_line(status)));
             }
         }
+    }
+    for line in override_lines(&overrides) {
+        say(format!("  note: {line}"));
     }
     say(String::new());
     say("Summary".to_string());
@@ -1061,6 +1127,36 @@ ignore = ["~/.local/bin/pi"]
             &status.action,
             PinAction::Unavailable(reason) if reason.contains("soar is not on PATH")
         ));
+    }
+
+    #[test]
+    fn merge_pins_later_layers_then_host_win_and_overrides_are_reported() {
+        let base = vec![("filezilla".to_string(), "1.0".to_string()), ("foo".to_string(), "1.0".to_string())];
+        let acme = vec![("filezilla".to_string(), "2.0".to_string())];
+        let (pins, overrides) = merge_pins(&[("base", &base), ("acme", &acme)], &[]);
+        assert_eq!(
+            pins,
+            vec![
+                ("foo".to_string(), "1.0".to_string()),
+                ("filezilla".to_string(), "2.0".to_string())
+            ]
+        );
+        assert!(overrides.is_empty());
+
+        // host config replaces the profile pin with another version -> recorded
+        let host = vec![("filezilla".to_string(), "9.9".to_string())];
+        let (pins, overrides) = merge_pins(&[("base", &base), ("acme", &acme)], &host);
+        assert!(pins.contains(&("filezilla".to_string(), "9.9".to_string())));
+        assert_eq!(overrides.len(), 1);
+        assert_eq!(overrides[0].profile_id, "acme");
+        assert_eq!(overrides[0].profile_version, "2.0");
+        assert_eq!(overrides[0].host_version, "9.9");
+        assert!(override_lines(&overrides)[0].contains("host config overrides profile 'acme' pin filezilla 2.0 → 9.9"));
+
+        // the same version is not an overlap worth reporting
+        let host = vec![("filezilla".to_string(), "2.0".to_string())];
+        let (_pins, overrides) = merge_pins(&[("base", &base), ("acme", &acme)], &host);
+        assert!(overrides.is_empty());
     }
 
     #[test]

@@ -272,6 +272,9 @@ fn profile_section() {
     for status in crate::profile::evaluate(&policy.pins, &policy) {
         println!("  {}", crate::profile::plan_line(&status));
     }
+    for line in crate::profile::override_lines(&policy.overrides) {
+        println!("  note: {line}");
+    }
 }
 
 fn setup_section() {
