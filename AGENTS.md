@@ -33,6 +33,9 @@ stay upstream; CI resolves, hashes, audits and signs metadata.
 
 - **pantry never resolves.** It reports and delegates: release-assets → Soar, apt-native →
   apt (report only, `apt-get upgrade` exec'd), third-party apt sources → pantry feeds.
+- **End apps and tools only — never libraries or dependency trees** (decision 0011): pantry
+  does not resolve, install, pin or report libraries; no dependency graph, no transitive
+  resolution, no lockfile. The owning channel (Soar/apt) installs a package whole.
 - **No artifact in git.** Metadata goes to GitHub Releases; artifacts stay upstream.
 - **Key rotation is a human-reviewed PR, never auto-merged.** A wrong version bump fails CI;
   a wrong key change installs a backdoored feed.

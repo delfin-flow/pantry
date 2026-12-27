@@ -36,6 +36,12 @@ conventions research in the text workspace; applied here).
   the channel has it, otherwise reported missing). `--verbose` adds candidates tried,
   matched package/versions/repos, the wrong-match issue link and the full request URL.
   `install.sh` runs it as its last step.
+- **Config commands:** `pantry config test` validates `~/.config/pantry/config.toml` and
+  prints the path + counts; `pantry config fresh [--force]` writes the example config
+  (refuses an existing file unless `--force`, which keeps it as `config.toml.bak`);
+  `pantry config open` opens it in `$VISUAL`/`$EDITOR` (or `xdg-open`, else prints the
+  path), creating the example when missing. A malformed config makes `pantry audit` fail
+  with a hint pointing at `pantry config test` / `fresh`.
 - **Self-update:** `pantry upgrade` also checks the latest release of `pantry` itself
   (`releases/latest` redirect through `curl`), verifies the asset's sha256 in-process and
   replaces its own binary atomically; the dry-run reports the available version without

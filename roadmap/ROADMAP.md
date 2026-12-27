@@ -52,6 +52,8 @@ read-only survey of software no channel manages (AppImages, /opt, desktop entrie
 executables, unmanaged apt sources; flatpak/snap reported not supported), suggestions via
 `soar query` (migration command or prefilled request issue link), `[audit] ignore` and
 `[pin]` in `~/.config/pantry/config.toml`; `install.sh` runs it last; issue templates added.
+  v0.5.1: `pantry config test|fresh|open` (malformed-config hint, example template, editor
+  open); decision 0011 — pantry manages end apps/tools only, never libraries or dependency trees.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -89,6 +91,12 @@ recipe kind.
   repo (AppImage rebuild, decision 0007) or pkgforge/builds. `FileZilla` is now covered via
   the `ivan-hc/FileZilla-appimage` AppImage recipe (pinned `20261220-013431`, FileZilla
   3.72.1), so its stale `/opt` copy is replaced by `soar install filezilla`.
+- **Shared signed profiles (company policy)** — idea, not designed: a profile config (app
+  set + pinned versions + channel list) shared across an organisation, consumed by pantry
+  and reported per command; company private channels take precedence; signed for trust
+  (candidate: distribute the profile as a pinned artifact in a Soar channel, reusing the
+  channel's minisign metadata + hash pinning). Open: apt version pinning mechanism, Soar
+  repository precedence, private-repo connectivity diagnostics.
 - **`missioncenter`** — not pinnable with the current recipe tooling: the stable AppImage
   exists only as a GitLab CI job artifact per release
   (`…/-/jobs/<id>/artifacts/raw/MissionCenter-<ver>-x86_64.AppImage`, plus aarch64); the

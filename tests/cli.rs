@@ -389,3 +389,52 @@ fn audit_reports_unmanaged_appimage_and_honours_config_ignore() {
     assert_eq!(bad.status.code(), Some(2));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn config_test_fresh_and_open_work_with_a_temp_home() {
+    let dir = temp_dir("config-cmd");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".config")).unwrap();
+    let config_path = home.join(".config/pantry/config.toml");
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let envs = [("HOME", home_str.as_str()), ("XDG_CONFIG_HOME", xdg.as_str())];
+
+    let out = run(&["config", "test"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).contains("config ok: no file at"), "{}", stdout(&out));
+
+    let out = run(&["config", "fresh"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).contains("config: wrote"), "{}", stdout(&out));
+    let out = run(&["config", "test"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).contains("config ok:"), "{}", stdout(&out));
+    let out = run(&["config", "fresh"], &envs);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("already exists"), "{}", stderr(&out));
+
+    fs::write(&config_path, "not toml\n").unwrap();
+    let out = run(&["config", "test"], &envs);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("hint: run 'pantry config fresh'"), "{}", stderr(&out));
+    let out = run(&["config", "fresh", "--force"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(home.join(".config/pantry/config.toml.bak").exists());
+
+    fs::remove_file(&config_path).unwrap();
+    let out = run(
+        &["config", "open"],
+        &[envs[0], envs[1], ("EDITOR", "/bin/true")],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(config_path.exists());
+    assert!(stdout(&out).contains("config: created"), "{}", stdout(&out));
+
+    let help = run(&["config", "--help"], &[]);
+    assert!(help.status.success());
+    assert!(stdout(&help).starts_with("pantry config"));
+    let missing = run(&["config"], &[]);
+    assert_eq!(missing.status.code(), Some(2));
+    let _ = fs::remove_dir_all(&dir);
+}

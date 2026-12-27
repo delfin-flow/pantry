@@ -15,3 +15,4 @@ the line, open the entry only when it matters.
 | 0008 | 2026-12-27 | pantry lifecycle — `install.sh` installs/uninstalls (with `pantry setup --bin-dir`), `pantry upgrade` self-updates from the latest release (curl + in-process sha256) | current |
 | 0009 | 2026-12-27 | installer owns the PATH blocks and the soar dependency notice; `pantry setup` removed (supersedes that part of 0008) | current |
 | 0010 | 2026-12-27 | `pantry audit` — read-only offline survey of unmanaged software; suggestions via `soar query` (migration command or request issue link); hand-edited `~/.config/pantry/config.toml` (`[audit] ignore`, `[pin]`); installer runs it last | current |
+| 0011 | 2026-12-27 | **pantry manages end apps/tools only — never libraries or dependency trees** (no dependency graph, no transitive resolution, no library lockfile) | current |

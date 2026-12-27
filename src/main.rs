@@ -25,6 +25,7 @@ Usage:
                                    Delegate upgrades to Soar and apt; audit feeds
   pantry audit [--verbose]
                                    Read-only survey: software not managed by any channel
+  pantry config <test|fresh|open>  Check, reset or open ~/.config/pantry/config.toml
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -75,6 +76,18 @@ Usage:
 
 Options:
   --dry-run      print what would be deleted without deleting anything
+";
+
+const HELP_CONFIG: &str = "\
+pantry config — check, reset or open ~/.config/pantry/config.toml
+
+Usage:
+  pantry config <test|fresh|open>
+  pantry config test               validate the config (prints the path and counts)
+  pantry config fresh [--force]    write the example config (existing kept as .bak with --force)
+  pantry config open               open the config in $VISUAL/$EDITOR (creates the example if missing)
+
+The config is hand-edited: [audit] ignore = [...] and [pin] <package> = \"<version>\".
 ";
 
 const HELP_AUDIT: &str = "\
@@ -210,6 +223,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
         "feeds" => Ok(feeds_command(&args[1..])),
         "upgrade" => Ok(upgrade::command(&args[1..])),
         "audit" => Ok(audit::command(&args[1..])),
+        "config" => Ok(config::command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
@@ -224,7 +238,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
             message.push_str(
-                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|audit>",
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|audit|config>",
             );
             Err(message)
         }
@@ -233,7 +247,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
 /// The nearest top-level command within edit distance 2, for a "did you mean" hint.
 fn closest_command(input: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 4] = ["status", "feeds", "upgrade", "audit"];
+    const COMMANDS: [&str; 5] = ["status", "feeds", "upgrade", "audit", "config"];
     COMMANDS
         .iter()
         .map(|candidate| (*candidate, edit_distance(input, candidate)))

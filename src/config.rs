@@ -14,6 +14,7 @@
 //! A missing file is an empty config; a malformed one is an error, like a broken feed registry.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -171,6 +172,209 @@ fn parse(text: &str) -> Result<Config, String> {
     Ok(config)
 }
 
+/// The example config `pantry config fresh` writes (also created by `pantry config open`).
+pub const TEMPLATE: &str = "\
+# pantry host config — hand-edited; `pantry config test` checks it.
+#
+# [audit] ignore  — items `pantry audit` stays quiet about: exact paths (~ expands to
+#                   $HOME) or bare basenames of the file/app.
+# [pin]           — the version you want `pantry audit` to print in a migration command
+#                   (`soar install <package>@<version>`, only when a channel carries it).
+#
+# Example:
+#   [audit]
+#   ignore = [\"~/.local/bin/pi\", \"kubectl\"]
+#
+#   [pin]
+#   missioncenter = \"1.2.0\"
+
+[audit]
+ignore = []
+
+[pin]
+";
+
+pub enum FreshOutcome {
+    Written,
+    Replaced,
+    Exists,
+}
+
+/// Write the example config to `path`. Refuses to overwrite an existing file unless
+/// `force` is given, in which case the old file is kept as `<path>.bak`.
+pub fn write_fresh(path: &Path, force: bool) -> Result<FreshOutcome, String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
+    }
+    let existed = path.exists();
+    if existed && !force {
+        return Ok(FreshOutcome::Exists);
+    }
+    if existed {
+        let backup = PathBuf::from(format!("{}.bak", path.display()));
+        std::fs::copy(path, &backup).map_err(|err| {
+            format!(
+                "cannot back up {} to {}: {err}",
+                path.display(),
+                backup.display()
+            )
+        })?;
+    }
+    std::fs::write(path, TEMPLATE)
+        .map_err(|err| format!("cannot write {}: {err}", path.display()))?;
+    Ok(if existed {
+        FreshOutcome::Replaced
+    } else {
+        FreshOutcome::Written
+    })
+}
+
+/// Open the config in `$VISUAL`/`$EDITOR` (or `xdg-open`, else print the path), creating
+/// the example config first when there is none.
+fn open_file(path: &Path) -> Result<ExitCode, String> {
+    if !path.exists() {
+        write_fresh(path, false)?;
+        println!("config: created {}", path.display());
+    }
+    let editor = std::env::var("VISUAL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| std::env::var("EDITOR").ok().filter(|v| !v.trim().is_empty()));
+    if let Some(editor) = editor {
+        let mut parts = editor.split_whitespace();
+        let program = parts.next().unwrap_or("vi");
+        let status = Command::new(program)
+            .args(parts)
+            .arg(path)
+            .status()
+            .map_err(|err| format!("cannot run editor '{editor}': {err}"))?;
+        return Ok(if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        });
+    }
+    if let Ok(status) = Command::new("xdg-open").arg(path).status() {
+        if status.success() {
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
+    println!("config: {}", path.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn unexpected(extra: &str, usage: &str) -> ExitCode {
+    eprintln!("error: unexpected argument '{extra}'");
+    eprintln!("hint: run 'pantry config --help'");
+    eprintln!("usage: {usage}");
+    ExitCode::from(2)
+}
+
+/// `pantry config <test|fresh|open>`.
+pub fn command(args: &[String]) -> ExitCode {
+    let Some(action) = args.first().map(String::as_str) else {
+        eprintln!("error: missing config action");
+        eprintln!("hint: run 'pantry config --help'");
+        eprintln!("usage: pantry config <test|fresh|open>");
+        return ExitCode::from(2);
+    };
+    if crate::help_requested(args) {
+        print!("{}", crate::HELP_CONFIG);
+        return ExitCode::SUCCESS;
+    }
+    let rest = &args[1..];
+    match action {
+        "test" => {
+            if let Some(extra) = rest.iter().find(|a| a.as_str() != "--") {
+                return unexpected(extra, "pantry config test");
+            }
+            let Some(path) = path() else {
+                eprintln!("error: HOME and XDG_CONFIG_HOME are unset");
+                return ExitCode::from(1);
+            };
+            match load() {
+                Ok(config) => {
+                    if path.exists() {
+                        println!(
+                            "config ok: {} ({} ignored, {} pin(s))",
+                            path.display(),
+                            config.ignore.len(),
+                            config.pins.len()
+                        );
+                    } else {
+                        println!("config ok: no file at {} (defaults)", path.display());
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    eprintln!("hint: run 'pantry config fresh' to write the example config, or 'pantry config open' to edit it");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        "fresh" => {
+            let force = rest.iter().any(|a| a == "--force");
+            if let Some(extra) = rest
+                .iter()
+                .find(|a| a.as_str() != "--force" && a.as_str() != "--")
+            {
+                return unexpected(extra, "pantry config fresh [--force]");
+            }
+            let Some(path) = path() else {
+                eprintln!("error: HOME and XDG_CONFIG_HOME are unset");
+                return ExitCode::from(1);
+            };
+            match write_fresh(&path, force) {
+                Ok(FreshOutcome::Written) => {
+                    println!("config: wrote {}", path.display());
+                    ExitCode::SUCCESS
+                }
+                Ok(FreshOutcome::Replaced) => {
+                    println!(
+                        "config: wrote {} (old file kept as {}.bak)",
+                        path.display(),
+                        path.display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Ok(FreshOutcome::Exists) => {
+                    eprintln!("error: {} already exists", path.display());
+                    eprintln!("hint: run 'pantry config fresh --force' to replace it (kept as .bak), or 'pantry config open' to edit it");
+                    ExitCode::from(1)
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        "open" => {
+            if let Some(extra) = rest.iter().find(|a| a.as_str() != "--") {
+                return unexpected(extra, "pantry config open");
+            }
+            let Some(path) = path() else {
+                eprintln!("error: HOME and XDG_CONFIG_HOME are unset");
+                return ExitCode::from(1);
+            };
+            match open_file(&path) {
+                Ok(code) => code,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        other => {
+            eprintln!("error: unknown config action '{other}'");
+            eprintln!("hint: run 'pantry config --help'");
+            eprintln!("usage: pantry config <test|fresh|open>");
+            ExitCode::from(2)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +412,43 @@ processing = "4.5.8"
         assert!(parse("[nope]\n").is_err());
         assert!(parse("x = \"1\"\n").is_err());
         assert!(parse("[pin]\nfoo = 1\n").is_err());
+    }
+
+    #[test]
+    fn fresh_writes_the_example_and_refuses_to_clobber() {
+        let dir = std::env::temp_dir().join(format!("pantry-config-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("pantry/config.toml");
+
+        assert!(matches!(
+            write_fresh(&path, false).unwrap(),
+            FreshOutcome::Written
+        ));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(parse(&text).is_ok(), "the example config must parse");
+        assert!(text.contains("pantry config test"));
+        assert!(text.contains("[audit]"));
+        assert!(text.contains("[pin]"));
+
+        std::fs::write(&path, "[audit]\nignore = [\"x\"]\n").unwrap();
+        assert!(matches!(
+            write_fresh(&path, false).unwrap(),
+            FreshOutcome::Exists
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[audit]\nignore = [\"x\"]\n"
+        );
+
+        assert!(matches!(
+            write_fresh(&path, true).unwrap(),
+            FreshOutcome::Replaced
+        ));
+        assert!(std::fs::read_to_string(format!("{}.bak", path.display()))
+            .unwrap()
+            .contains("ignore = [\"x\"]"));
+        assert!(parse(&std::fs::read_to_string(&path).unwrap()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

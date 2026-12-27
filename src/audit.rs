@@ -446,7 +446,9 @@ fn wrong_match_url(item: &Item, matched: &SoarMatch) -> String {
 
 fn run(verbose: bool) -> Result<(), String> {
     let home = home()?;
-    let config = crate::config::load()?;
+    let config = crate::config::load().map_err(|err| {
+        format!("{err}\nhint: run 'pantry config test' or 'pantry config fresh'")
+    })?;
 
     let mut items = Vec::new();
     let mut owned_paths: Vec<PathBuf> = Vec::new();

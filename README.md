@@ -3,7 +3,8 @@
 One thin dispatcher over the three install channels of the workstation: **Soar** for
 release-assets (static binaries, AppImages, vendor tarballs), **apt** for native packages
 (report only), and **pantry feeds** for third-party apt sources + keys. pantry is a
-reporter and a thin dispatcher — never a resolver.
+reporter and a thin dispatcher — never a resolver. **It manages end apps and tools only,
+never libraries or dependency trees** (decision 0011).
 
 The repo is also the **channel**: `packages/` (soar-format definitions for tools soarpkgs
 lacks) and `feeds/` (declarative apt source definitions with pinned key fingerprints).
@@ -47,7 +48,8 @@ The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt +
 report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
 revertible), `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
 only) and `audit` (read-only survey of software not managed by any channel, with migration
-commands, request links and `~/.config/pantry/config.toml` ignore/pin entries). All nine
+commands, request links and `~/.config/pantry/config.toml` ignore/pin entries), `config`
+(`test` / `fresh` / `open` the hand-edited config). All nine
 bootstrap stories are done; see the roadmap
 for the work order and the architecture review (`docs/architecture-review.md`) for open
 follow-ups.
