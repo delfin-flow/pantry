@@ -16,10 +16,14 @@ conventions research in the text workspace; applied here).
   Unknown command → `error: unknown command '<x>'` + `hint: did you mean '<y>'?` (within edit
   distance 2) + `hint: run 'pantry --help' for the commands` + `usage: …`.
 - **Help:** `--help`/`-h` at the root and on every subcommand (`status`, `feeds`, `feeds
-  audit|apply|remove`, `upgrade`), accepted in any position before `--`; `--version`/`-V`
+  audit|apply|remove`, `upgrade`, `setup`), accepted in any position before `--`; `--version`/`-V`
   prints `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
 - **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
   `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
+- **Setup:** `pantry setup [--dry-run]` puts `~/.local/share/soar/bin` on `PATH` by
+  appending one guarded, marked block to `~/.profile` (idempotent: a profile that already
+  mentions the dir is left alone). `pantry status` reports the state under `Setup`, and the
+  self-check line warns while the dir exists off `PATH`.
 - **Interactive:** no prompts, never reads stdin, never blocks. `--yes`/`-y` only affects
   `apt-get upgrade -y`; paid feeds need an explicit `--allow-paid`.
 - **Options:** `--kebab-case`; `--` ends option parsing for every command and action.

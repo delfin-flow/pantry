@@ -32,6 +32,9 @@ pub fn run() -> ExitCode {
     println!();
 
     feeds_section();
+    println!();
+
+    setup_section();
 
     if healthy {
         ExitCode::SUCCESS
@@ -225,6 +228,11 @@ fn feeds_section() {
     if !state.managed.is_empty() {
         println!("  managed sources: {}", join_names(&state.managed));
     }
+}
+
+fn setup_section() {
+    println!("Setup");
+    println!("  PATH: {}", crate::setup::path_report());
 }
 
 fn join_names(names: &[String]) -> String {

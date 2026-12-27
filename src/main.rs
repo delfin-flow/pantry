@@ -1,5 +1,6 @@
 mod feeds;
 mod pgp;
+mod setup;
 mod status;
 mod upgrade;
 
@@ -19,6 +20,8 @@ Usage:
                                    Delete only pantry's two files (packages stay)
   pantry upgrade [--yes] [--dry-run]
                                    Delegate upgrades to Soar and apt; audit feeds
+  pantry setup [--dry-run]
+                                   Put ~/.local/share/soar/bin on PATH (~/.profile)
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -69,6 +72,16 @@ Usage:
 
 Options:
   --dry-run      print what would be deleted without deleting anything
+";
+
+const HELP_SETUP: &str = "\
+pantry setup — put ~/.local/share/soar/bin on PATH
+
+Usage:
+  pantry setup [--dry-run]
+
+Options:
+  --dry-run      print the block without writing ~/.profile
 ";
 
 const HELP_UPGRADE: &str = "\
@@ -129,6 +142,9 @@ fn is_self_check_exempt(args: &[String]) -> bool {
 }
 
 fn print_health_summary() {
+    if let Some(warning) = setup::path_warning() {
+        eprintln!("pantry: {warning}");
+    }
     let warnings = feeds::health_warnings();
     if warnings.is_empty() {
         return;
@@ -137,6 +153,30 @@ fn print_health_summary() {
         "pantry: self-check — {} feed issue(s); run 'pantry feeds audit'",
         warnings.len()
     );
+}
+
+fn setup_command(args: &[String]) -> ExitCode {
+    if help_requested(args) {
+        print!("{HELP_SETUP}");
+        return ExitCode::SUCCESS;
+    }
+    let mut dry_run = false;
+    let mut positional_only = false;
+    for arg in args {
+        if !positional_only && arg == "--" {
+            positional_only = true;
+            continue;
+        }
+        if !positional_only && arg == "--dry-run" {
+            dry_run = true;
+            continue;
+        }
+        eprintln!("error: unexpected argument '{arg}'");
+        eprintln!("hint: run 'pantry setup --help'");
+        eprintln!("usage: pantry setup [--dry-run]");
+        return ExitCode::from(2);
+    }
+    setup::setup(dry_run)
 }
 
 fn is_help_flag(arg: &str) -> bool {
@@ -183,6 +223,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
         }
         "feeds" => Ok(feeds_command(&args[1..])),
         "upgrade" => Ok(upgrade::command(&args[1..])),
+        "setup" => Ok(setup_command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
@@ -197,7 +238,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
             message.push_str(
-                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade>",
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|setup>",
             );
             Err(message)
         }
@@ -206,7 +247,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
 /// The nearest top-level command within edit distance 2, for a "did you mean" hint.
 fn closest_command(input: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 3] = ["status", "feeds", "upgrade"];
+    const COMMANDS: [&str; 4] = ["status", "feeds", "upgrade", "setup"];
     COMMANDS
         .iter()
         .map(|candidate| (*candidate, edit_distance(input, candidate)))
