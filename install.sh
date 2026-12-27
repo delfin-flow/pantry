@@ -190,3 +190,8 @@ else
     echo "      or re-run this script with --with-soar"
 fi
 echo "activate now: export PATH=\"$BIN_DIR:\$PATH\" (or open a new login shell)"
+
+echo
+if ! "$BIN_DIR/pantry" audit; then
+    echo "note: the audit failed — run 'pantry audit' later" >&2
+fi

@@ -47,7 +47,11 @@ sha256 verified, installs `~/.local/bin/pantry`, `--uninstall` removes the binar
 PATH block); `pantry upgrade` now also updates pantry itself (latest release via curl,
 sha256 verified in-process, atomic self-replace). v0.4.1 (decision 0009): `install.sh` writes
 the PATH blocks itself and reports a missing `soar` dependency (`--with-soar` installs it);
-the `pantry setup` subcommand is removed.
+the `pantry setup` subcommand is removed. v0.5.0 (decision 0010): `pantry audit` —
+read-only survey of software no channel manages (AppImages, /opt, desktop entries, unmanaged
+executables, unmanaged apt sources; flatpak/snap reported not supported), suggestions via
+`soar query` (migration command or prefilled request issue link), `[audit] ignore` and
+`[pin]` in `~/.config/pantry/config.toml`; `install.sh` runs it last; issue templates added.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

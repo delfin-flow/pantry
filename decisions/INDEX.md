@@ -14,3 +14,4 @@ the line, open the entry only when it matters.
 | 0007 | 2026-12-24 | Installation never builds; packaging/builds are allowed outside the install (ad-hoc Docker or GitHub Actions, incl. arm64; self-built artifacts as release assets of their own packaging repo) | current |
 | 0008 | 2026-12-27 | pantry lifecycle — `install.sh` installs/uninstalls (with `pantry setup --bin-dir`), `pantry upgrade` self-updates from the latest release (curl + in-process sha256) | current |
 | 0009 | 2026-12-27 | installer owns the PATH blocks and the soar dependency notice; `pantry setup` removed (supersedes that part of 0008) | current |
+| 0010 | 2026-12-27 | `pantry audit` — read-only offline survey of unmanaged software; suggestions via `soar query` (migration command or request issue link); hand-edited `~/.config/pantry/config.toml` (`[audit] ignore`, `[pin]`); installer runs it last | current |

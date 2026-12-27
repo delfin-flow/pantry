@@ -33,7 +33,8 @@ also checks for `soar` — the dependency pantry delegates release-asset package
 prints its install command when missing (`--with-soar` installs it). Pin a release with
 `| sh -s -- --version v0.4.1`; remove with `| sh -s -- --uninstall` (deletes the binary and
 pantry's own PATH block; Soar's packages and block stay). Upgrade by running `pantry upgrade`
-— it checks the latest release and replaces itself alongside the Soar/apt delegation.
+— it checks the latest release and replaces itself alongside the Soar/apt delegation. The
+installer ends with `pantry audit` (what is not managed yet).
 Decisions [`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md) and
 [`0009`](./decisions/0009-installer-owns-path-blocks.md).
 
@@ -44,8 +45,10 @@ Bootstrapped 2026-12-18 and shipped through `v0.3.6`: the repo is public
 metadata release) and the `feeds/` registry (10 declared third-party apt feeds) live.
 The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt + feeds
 report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
-revertible) and `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
-only). All nine bootstrap stories are done; see the roadmap
+revertible), `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
+only) and `audit` (read-only survey of software not managed by any channel, with migration
+commands, request links and `~/.config/pantry/config.toml` ignore/pin entries). All nine
+bootstrap stories are done; see the roadmap
 for the work order and the architecture review (`docs/architecture-review.md`) for open
 follow-ups.
 

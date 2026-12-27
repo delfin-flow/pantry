@@ -16,7 +16,7 @@ conventions research in the text workspace; applied here).
   Unknown command → `error: unknown command '<x>'` + `hint: did you mean '<y>'?` (within edit
   distance 2) + `hint: run 'pantry --help' for the commands` + `usage: …`.
 - **Help:** `--help`/`-h` at the root and on every subcommand (`status`, `feeds`, `feeds
-  audit|apply|remove`, `upgrade`, `setup`), accepted in any position before `--`; `--version`/`-V`
+  audit|apply|remove`, `upgrade`, `audit`), accepted in any position before `--`; `--version`/`-V`
   prints `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
 - **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
   `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
@@ -24,6 +24,18 @@ conventions research in the text workspace; applied here).
   dir under `Setup`, and the self-check line warns while `~/.local/share/soar/bin` exists
   off `PATH` (hint: re-run the pantry installer). The PATH blocks themselves are written by
   `install.sh` (decision 0009); pantry never edits `~/.profile`.
+- **Audit:** `pantry audit [--verbose]` — the read-only host survey: software no channel
+  manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables), each
+  line a migration command (`available: soar install <pkg>`, honouring `[pin]`) or a request
+  link; unmanaged apt sources point at `pantry feeds audit`; flatpak/snap are reported as
+  not supported. No network and no root: availability comes from Soar's local index
+  (`soar query`, skipped with a note when soar is not on PATH), dpkg ownership from
+  `dpkg-query`. Hand-edited `~/.config/pantry/config.toml`
+  (`$XDG_CONFIG_HOME/pantry/config.toml`) holds `[audit] ignore = [...]` (paths or bare
+  names) and `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
+  the channel has it, otherwise reported missing). `--verbose` adds candidates tried,
+  matched package/versions/repos, the wrong-match issue link and the full request URL.
+  `install.sh` runs it as its last step.
 - **Self-update:** `pantry upgrade` also checks the latest release of `pantry` itself
   (`releases/latest` redirect through `curl`), verifies the asset's sha256 in-process and
   replaces its own binary atomically; the dry-run reports the available version without
@@ -36,4 +48,5 @@ conventions research in the text workspace; applied here).
   (`… 124 more (run `apt list --upgradable`)`); no filler or re-assurance lines.
 
 Not implemented (follow-up): `--json` machine output for `status`/`feeds audit`, and
-`--quiet`/`--verbose` — see `roadmap/followups/2026-12-19-cli-output.md`.
+`--quiet`/`--verbose` for commands other than `audit` — see
+`roadmap/followups/2026-12-19-cli-output.md`.

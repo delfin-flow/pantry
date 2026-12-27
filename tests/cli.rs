@@ -342,3 +342,50 @@ fn status_and_self_check_warn_when_soar_bin_is_not_on_path() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn audit_reports_unmanaged_appimage_and_honours_config_ignore() {
+    let dir = temp_dir("audit-scan");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join("Desktop")).unwrap();
+    fs::create_dir_all(home.join(".config/pantry")).unwrap();
+    let app = home.join("Desktop/FooApp-1.0-x86_64.AppImage");
+    let mut bytes = b"\x7fELF\x02\x01\x01\x00".to_vec();
+    bytes.extend_from_slice(b"AI\x02");
+    bytes.extend_from_slice(&[0u8; 32]);
+    fs::write(&app, bytes).unwrap();
+
+    let envs = [
+        ("HOME", home.to_str().unwrap()),
+        ("PATH", "/usr/bin:/bin"),
+        ("XDG_CONFIG_HOME", home.join(".config").to_str().unwrap().to_string().leak() as &str),
+    ];
+    let out = run(&["audit"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("AppImages (1)"), "{text}");
+    assert!(text.contains("FooApp-1.0-x86_64.AppImage"), "{text}");
+    assert!(text.contains("availability not checked"), "{text}");
+
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[audit]\nignore = [\"FooApp-1.0-x86_64.AppImage\"]\n",
+    )
+    .unwrap();
+    let out = run(&["audit"], &envs);
+    let text = stdout(&out);
+    assert!(!text.contains("FooApp-1.0-x86_64.AppImage"), "{text}");
+    assert!(text.contains("Ignored by config: 1"), "{text}");
+
+    let verbose = run(&["audit", "--verbose"], &envs);
+    assert!(verbose.status.success(), "{}", stderr(&verbose));
+    assert!(stdout(&verbose).contains("Ignored by config: 1"));
+
+    let help = run(&["audit", "--help"], &[]);
+    assert!(help.status.success());
+    assert!(stdout(&help).starts_with("pantry audit"));
+
+    let bad = run(&["audit", "--nope"], &[]);
+    assert_eq!(bad.status.code(), Some(2));
+    let _ = fs::remove_dir_all(&dir);
+}

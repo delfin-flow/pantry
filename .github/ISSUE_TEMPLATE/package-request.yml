@@ -1,0 +1,48 @@
+name: Package request
+description: Ask for an application to be packaged in the pantry channel (Soar recipe) or as an apt feed
+title: "package request: "
+labels: [package-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `pantry audit` links here for software it found that no channel manages.
+        Fill in what you know — upstream link and artifact kind are the useful part.
+  - type: input
+    id: app
+    attributes:
+      label: Application
+      placeholder: e.g. MissionCenter
+    validations:
+      required: true
+  - type: input
+    id: upstream
+    attributes:
+      label: Upstream / download page
+      placeholder: https://github.com/owner/repo/releases
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What does upstream ship?
+      options:
+        - Single binary, AppImage or tarball (Soar recipe)
+        - Third-party apt repository (pantry feed)
+        - Self-extracting installer or source only (needs packaging)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: installed
+    attributes:
+      label: Where it is installed now / version
+      placeholder: |
+        e.g. ~/Desktop/Foo-1.2.0-x86_64.AppImage, or /opt/Foo (1.2.0)
+  - type: checkboxes
+    id: arches
+    attributes:
+      label: Architectures you need
+      options:
+        - label: x86_64
+        - label: aarch64

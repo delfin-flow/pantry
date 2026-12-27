@@ -1889,6 +1889,34 @@ fn build_health_warnings(
     warnings
 }
 
+/// Basenames of configured apt source files that match no declared feed (`pantry audit`).
+pub fn unmanaged_source_names() -> Result<Vec<String>, String> {
+    let feeds = load_definitions()?;
+    let stanzas = current_source_stanzas(Path::new(APT_SOURCES_DIR), Path::new(APT_SOURCES_LIST));
+    let declared_uris: Vec<String> = feeds.iter().map(|feed| normalize_uri(&feed.uri)).collect();
+    let mut by_file: std::collections::BTreeMap<String, Vec<&SourceStanza>> = Default::default();
+    for stanza in &stanzas {
+        by_file.entry(stanza.file.clone()).or_default().push(stanza);
+    }
+    let mut names: Vec<String> = Vec::new();
+    for (file, file_stanzas) in &by_file {
+        let covered = file_stanzas.iter().any(|stanza| {
+            stanza.uris.iter().any(|uri| {
+                declared_uris
+                    .iter()
+                    .any(|declared| declared == &normalize_uri(uri))
+            })
+        });
+        if !covered {
+            let name = basename(file);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    Ok(names)
+}
+
 /// Build the read-only `pantry feeds audit` report. The caller decides which stream
 /// the text goes to (`feeds audit` itself prints it to stdout; `upgrade` prints it to
 /// stdout only in a dry-run and to stderr in a live run).

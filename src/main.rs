@@ -1,3 +1,5 @@
+mod audit;
+mod config;
 mod feeds;
 mod path;
 mod pgp;
@@ -21,6 +23,8 @@ Usage:
                                    Delete only pantry's two files (packages stay)
   pantry upgrade [--yes] [--dry-run]
                                    Delegate upgrades to Soar and apt; audit feeds
+  pantry audit [--verbose]
+                                   Read-only survey: software not managed by any channel
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -71,6 +75,21 @@ Usage:
 
 Options:
   --dry-run      print what would be deleted without deleting anything
+";
+
+const HELP_AUDIT: &str = "\
+pantry audit — read-only survey of software not managed by apt, Soar or pantry feeds
+
+Usage:
+  pantry audit [--verbose]
+
+Options:
+  --verbose      also print the matching candidates tried, the matched package and
+                 the wrong-match issue link per item
+
+Hand-edited config: ~/.config/pantry/config.toml
+  [audit] ignore = [\"~/.local/bin/tool\", \"name\"]
+  [pin]   package = \"version\"
 ";
 
 const HELP_UPGRADE: &str = "\
@@ -126,6 +145,7 @@ fn is_self_check_exempt(args: &[String]) -> bool {
         None => true,
         Some("--version") | Some("-V") => true,
         Some("feeds") if args.get(1).map(String::as_str) == Some("audit") => true,
+        Some("audit") => true,
         _ => false,
     }
 }
@@ -189,6 +209,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
         }
         "feeds" => Ok(feeds_command(&args[1..])),
         "upgrade" => Ok(upgrade::command(&args[1..])),
+        "audit" => Ok(audit::command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
@@ -203,7 +224,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
             message.push_str(
-                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade>",
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|audit>",
             );
             Err(message)
         }
@@ -212,7 +233,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
 /// The nearest top-level command within edit distance 2, for a "did you mean" hint.
 fn closest_command(input: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 3] = ["status", "feeds", "upgrade"];
+    const COMMANDS: [&str; 4] = ["status", "feeds", "upgrade", "audit"];
     COMMANDS
         .iter()
         .map(|candidate| (*candidate, edit_distance(input, candidate)))

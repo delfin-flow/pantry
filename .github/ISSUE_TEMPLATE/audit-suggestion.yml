@@ -1,0 +1,36 @@
+name: Audit wrong suggestion
+description: pantry audit matched an unmanaged item to the wrong package
+title: "audit suggestion: "
+labels: [audit]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `pantry audit --verbose` prints a link to this form next to each suggestion.
+        The temporary workaround is an `[audit] ignore` entry in `~/.config/pantry/config.toml`;
+        the real fix is in the audit's name matching.
+  - type: input
+    id: path
+    attributes:
+      label: Detected path
+      placeholder: /opt/foo or ~/.local/bin/foo
+    validations:
+      required: true
+  - type: input
+    id: suggested
+    attributes:
+      label: Suggested package
+      placeholder: soar install foo
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What it actually is
+      placeholder: the real application / upstream project / why the match is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: audit_output
+    attributes:
+      label: The audit line (and `--verbose` block) verbatim
