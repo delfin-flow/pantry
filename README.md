@@ -27,13 +27,15 @@ curl -fsSL https://raw.githubusercontent.com/delfin-flow/pantry/main/install.sh 
 ```
 
 Detects the architecture (x86_64 / aarch64), downloads the release asset and its `.sha256`,
-verifies the checksum, installs `~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides) and runs
-`pantry setup --bin-dir` so the PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`)
-land in `~/.profile`. Pin a release with `| sh -s -- --version v0.4.0`; remove with
-`| sh -s -- --uninstall` (deletes the binary and pantry's own PATH block; Soar's packages and
-block stay). Upgrade by running `pantry upgrade` — it checks the latest release and replaces
-itself alongside the Soar/apt delegation. Decision
-[`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md).
+verifies the checksum, installs `~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides) and adds
+the guarded PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`) to `~/.profile`. It
+also checks for `soar` — the dependency pantry delegates release-asset packages to — and
+prints its install command when missing (`--with-soar` installs it). Pin a release with
+`| sh -s -- --version v0.4.1`; remove with `| sh -s -- --uninstall` (deletes the binary and
+pantry's own PATH block; Soar's packages and block stay). Upgrade by running `pantry upgrade`
+— it checks the latest release and replaces itself alongside the Soar/apt delegation.
+Decisions [`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md) and
+[`0009`](./decisions/0009-installer-owns-path-blocks.md).
 
 ## Current state
 
@@ -42,8 +44,8 @@ Bootstrapped 2026-12-18 and shipped through `v0.3.6`: the repo is public
 metadata release) and the `feeds/` registry (10 declared third-party apt feeds) live.
 The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt + feeds
 report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
-revertible), `upgrade` (delegates to Soar and apt; audits feeds only) and `setup` (puts
-`~/.local/share/soar/bin` on `PATH`). All nine bootstrap stories are done; see the roadmap
+revertible) and `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
+only). All nine bootstrap stories are done; see the roadmap
 for the work order and the architecture review (`docs/architecture-review.md`) for open
 follow-ups.
 

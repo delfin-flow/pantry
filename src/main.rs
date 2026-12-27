@@ -1,7 +1,7 @@
 mod feeds;
+mod path;
 mod pgp;
 mod selfupdate;
-mod setup;
 mod status;
 mod upgrade;
 
@@ -21,8 +21,6 @@ Usage:
                                    Delete only pantry's two files (packages stay)
   pantry upgrade [--yes] [--dry-run]
                                    Delegate upgrades to Soar and apt; audit feeds
-  pantry setup [--dry-run] [--bin-dir <dir>]
-                                   Put ~/.local/share/soar/bin (and <dir>) on PATH (~/.profile)
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -73,17 +71,6 @@ Usage:
 
 Options:
   --dry-run      print what would be deleted without deleting anything
-";
-
-const HELP_SETUP: &str = "\
-pantry setup — put ~/.local/share/soar/bin (and an install dir) on PATH
-
-Usage:
-  pantry setup [--dry-run] [--bin-dir <dir>]
-
-Options:
-  --dry-run        print the block without writing ~/.profile
-  --bin-dir <dir>  also ensure <dir> (the pantry binary directory) is on PATH
 ";
 
 const HELP_UPGRADE: &str = "\
@@ -144,7 +131,7 @@ fn is_self_check_exempt(args: &[String]) -> bool {
 }
 
 fn print_health_summary() {
-    if let Some(warning) = setup::path_warning() {
+    if let Some(warning) = path::path_warning() {
         eprintln!("pantry: {warning}");
     }
     let warnings = feeds::health_warnings();
@@ -157,48 +144,6 @@ fn print_health_summary() {
     );
 }
 
-fn setup_command(args: &[String]) -> ExitCode {
-    if help_requested(args) {
-        print!("{HELP_SETUP}");
-        return ExitCode::SUCCESS;
-    }
-    let mut dry_run = false;
-    let mut bin_dir: Option<std::path::PathBuf> = None;
-    let mut positional_only = false;
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        if !positional_only && arg == "--" {
-            positional_only = true;
-            continue;
-        }
-        if !positional_only && arg == "--dry-run" {
-            dry_run = true;
-            continue;
-        }
-        if !positional_only && arg == "--bin-dir" {
-            match iter.next() {
-                Some(value) => bin_dir = Some(std::path::PathBuf::from(value)),
-                None => {
-                    eprintln!("error: --bin-dir needs a directory");
-                    eprintln!("usage: pantry setup [--dry-run] [--bin-dir <dir>]");
-                    return ExitCode::from(2);
-                }
-            }
-            continue;
-        }
-        if !positional_only {
-            if let Some(value) = arg.strip_prefix("--bin-dir=") {
-                bin_dir = Some(std::path::PathBuf::from(value));
-                continue;
-            }
-        }
-        eprintln!("error: unexpected argument '{arg}'");
-        eprintln!("hint: run 'pantry setup --help'");
-        eprintln!("usage: pantry setup [--dry-run] [--bin-dir <dir>]");
-        return ExitCode::from(2);
-    }
-    setup::setup(dry_run, bin_dir.as_deref())
-}
 
 fn is_help_flag(arg: &str) -> bool {
     matches!(arg, "--help" | "-h" | "help")
@@ -244,7 +189,6 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
         }
         "feeds" => Ok(feeds_command(&args[1..])),
         "upgrade" => Ok(upgrade::command(&args[1..])),
-        "setup" => Ok(setup_command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
@@ -259,7 +203,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
             message.push_str(
-                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|setup>",
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade>",
             );
             Err(message)
         }
@@ -268,7 +212,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
 /// The nearest top-level command within edit distance 2, for a "did you mean" hint.
 fn closest_command(input: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 4] = ["status", "feeds", "upgrade", "setup"];
+    const COMMANDS: [&str; 3] = ["status", "feeds", "upgrade"];
     COMMANDS
         .iter()
         .map(|candidate| (*candidate, edit_distance(input, candidate)))

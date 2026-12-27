@@ -6,8 +6,10 @@
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 #
 # Installs to ${PANTRY_BIN_DIR:-$HOME/.local/bin}/pantry, checks the release sha256
-# before installing, and runs `pantry setup --bin-dir <dir>` to add the PATH blocks
-# to ~/.profile (pantry's bin dir, and ~/.local/share/soar/bin for Soar's packages).
+# before installing, and adds guarded PATH blocks to ~/.profile for its bin dir and for
+# ~/.local/share/soar/bin (the Soar package bin dir). It also tells you when `soar` — the
+# dependency pantry delegates release-asset packages to — is not on PATH (or installs it
+# with --with-soar).
 # --uninstall removes the binary and pantry's own PATH block; the soar block and
 # ~/.local/share/soar stay (soar is a separate tool).
 #
@@ -19,10 +21,11 @@ BIN_DIR="${PANTRY_BIN_DIR:-$HOME/.local/bin}"
 
 usage() {
     cat <<'EOF'
-usage: install.sh [--version <vX.Y.Z>] [--uninstall] [--help]
+usage: install.sh [--version <vX.Y.Z>] [--uninstall] [--with-soar] [--help]
 
   --version <vX.Y.Z>  install that release instead of the latest
   --uninstall         remove the pantry binary and its PATH block
+  --with-soar         also install soar (pantry's release-asset dependency) if missing
   --help              show this text
 
 environment:
@@ -32,6 +35,7 @@ EOF
 
 version=""
 uninstall=0
+with_soar=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --version)
@@ -44,6 +48,9 @@ while [ $# -gt 0 ]; do
             ;;
         --uninstall)
             uninstall=1
+            ;;
+        --with-soar)
+            with_soar=1
             ;;
         -h|--help)
             usage
@@ -59,6 +66,42 @@ while [ $# -gt 0 ]; do
 done
 
 profile="$HOME/.profile"
+
+# One guarded, marked block per directory: a POSIX sh `case` that prepends the dir to PATH
+# only when it is not there yet. The marker line is what `--uninstall` greps for.
+ensure_block() {
+    marker="$1"
+    dir_expr="$2"
+    if [ -f "$profile" ] && grep -qF "$marker" "$profile"; then
+        echo "setup: $profile already puts $dir_expr on PATH"
+        return 0
+    fi
+    if [ -f "$profile" ] && [ -s "$profile" ]; then
+        printf '\n' >> "$profile"
+    fi
+    {
+        printf '%s\n' "$marker"
+        printf 'case ":$PATH:" in\n'
+        printf '  *":%s:"*) ;;\n' "$dir_expr"
+        printf '  *) PATH="%s:$PATH" ;;\n' "$dir_expr"
+        printf 'esac\n'
+    } >> "$profile"
+    echo "setup: appended $dir_expr to PATH in $profile"
+}
+
+# Adds a block for `dir` (checked against the current PATH) printing `expr`.
+add_path_block() {
+    marker="$1"
+    dir="$2"
+    expr="$3"
+    case ":$PATH:" in
+        *":$dir:"*)
+            echo "setup: $dir is already on PATH"
+            return 0
+            ;;
+    esac
+    ensure_block "$marker" "$expr"
+}
 
 if [ "$uninstall" = 1 ]; then
     bin="$BIN_DIR/pantry"
@@ -126,5 +169,24 @@ else
 fi
 echo "installed $BIN_DIR/pantry ($version)"
 
-"$BIN_DIR/pantry" setup --bin-dir "$BIN_DIR"
+soar_bin="$HOME/.local/share/soar/bin"
+add_path_block "# soar package bin (pantry setup)" "$soar_bin" '$HOME/.local/share/soar/bin'
+
+case "$BIN_DIR" in
+    "$HOME"/*) bin_expr="\$HOME/${BIN_DIR#"$HOME"/}" ;;
+    *) bin_expr="$BIN_DIR" ;;
+esac
+add_path_block "# pantry binary directory (pantry setup)" "$BIN_DIR" "$bin_expr"
+
+if command -v soar >/dev/null 2>&1; then
+    echo "soar: $(soar --version 2>/dev/null | head -1)"
+elif [ "$with_soar" = 1 ]; then
+    echo "soar is not on PATH — installing it from its own installer"
+    curl -fsSL https://raw.githubusercontent.com/pkgforge/soar/main/install.sh | sh
+else
+    echo "note: soar is not on PATH — pantry hands release-asset packages to it"
+    echo "      (soar install / soar update); until then that channel is unavailable"
+    echo "      install soar: curl -fsSL https://raw.githubusercontent.com/pkgforge/soar/main/install.sh | sh"
+    echo "      or re-run this script with --with-soar"
+fi
 echo "activate now: export PATH=\"$BIN_DIR:\$PATH\" (or open a new login shell)"

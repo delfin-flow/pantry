@@ -43,9 +43,11 @@ retired: soarpkgs already ships `ventoy` 1.1.19-1 as an onelf bundle (commands `
 prompt. Also v0.3.9: `pantry setup` puts `~/.local/share/soar/bin` on PATH (`~/.profile`,
 guarded and idempotent) and `pantry status` / the self-check warn when it is missing.
 v0.4.0 (decision 0008): `install.sh` is the install/uninstall channel (arch detect, release
-sha256 verified, installs `~/.local/bin/pantry`, runs `pantry setup --bin-dir`, `--uninstall`
-removes the binary and its PATH block); `pantry upgrade` now also updates pantry itself
-(latest release via curl, sha256 verified in-process, atomic self-replace).
+sha256 verified, installs `~/.local/bin/pantry`, `--uninstall` removes the binary and its
+PATH block); `pantry upgrade` now also updates pantry itself (latest release via curl,
+sha256 verified in-process, atomic self-replace). v0.4.1 (decision 0009): `install.sh` writes
+the PATH blocks itself and reports a missing `soar` dependency (`--with-soar` installs it);
+the `pantry setup` subcommand is removed.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

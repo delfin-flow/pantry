@@ -304,50 +304,6 @@ fn upgrade_live_keeps_the_feeds_audit_off_stdout() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn setup_appends_the_path_block_once_and_dry_run_writes_nothing() {
-    let dir = temp_dir("setup");
-    let home = dir.join("home");
-    fs::create_dir_all(home.join(".local/share/soar/bin")).unwrap();
-    let profile = home.join(".profile");
-    fs::write(&profile, "# existing\n").unwrap();
-
-    let dry = run(&["setup", "--dry-run"], &[("HOME", home.to_str().unwrap())]);
-    assert!(dry.status.success(), "{}", stderr(&dry));
-    assert!(stdout(&dry).contains("would append"));
-    assert_eq!(fs::read_to_string(&profile).unwrap(), "# existing\n");
-
-    let out = run(&["setup"], &[("HOME", home.to_str().unwrap())]);
-    assert!(out.status.success(), "{}", stderr(&out));
-    let text = fs::read_to_string(&profile).unwrap();
-    assert!(text.contains("pantry setup"));
-    assert_eq!(text.matches("pantry setup").count(), 1);
-
-    let again = run(&["setup"], &[("HOME", home.to_str().unwrap())]);
-    assert!(again.status.success(), "{}", stderr(&again));
-    assert!(stdout(&again).contains("already"));
-    assert_eq!(
-        fs::read_to_string(&profile).unwrap().matches("pantry setup").count(),
-        1
-    );
-
-    let help = run(&["setup", "--help"], &[]);
-    assert!(help.status.success());
-    assert!(stdout(&help).starts_with("pantry setup"));
-
-    // --bin-dir adds the binary-directory block (under $HOME, so written $HOME-relative).
-    let bindir = home.join(".local/bin");
-    fs::create_dir_all(&bindir).unwrap();
-    let out = run(
-        &["setup", "--bin-dir", bindir.to_str().unwrap()],
-        &[("HOME", home.to_str().unwrap())],
-    );
-    assert!(out.status.success(), "{}", stderr(&out));
-    let text = fs::read_to_string(&profile).unwrap();
-    assert!(text.contains("# pantry binary directory (pantry setup)"));
-    assert!(text.contains("PATH=\"$HOME/.local/bin:$PATH\""));
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn status_and_self_check_warn_when_soar_bin_is_not_on_path() {
@@ -361,12 +317,14 @@ fn status_and_self_check_warn_when_soar_bin_is_not_on_path() {
         &[("HOME", home.to_str().unwrap()), ("PATH", path)],
     );
     assert!(
-        stdout(&status).contains("not on PATH — run 'pantry setup'"),
+        stdout(&status).contains("not on PATH — add it to ~/.profile"),
         "stdout: {}",
         stdout(&status)
     );
     assert!(
-        stderr(&status).contains("pantry: PATH — ~/.local/share/soar/bin is not on PATH; run 'pantry setup'"),
+        stderr(&status).contains(
+            "pantry: PATH — ~/.local/share/soar/bin is not on PATH; re-run the pantry installer or add it to ~/.profile"
+        ),
         "stderr: {}",
         stderr(&status)
     );

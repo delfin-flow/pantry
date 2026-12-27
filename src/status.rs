@@ -232,8 +232,8 @@ fn feeds_section() {
 
 fn setup_section() {
     println!("Setup");
-    println!("  pantry: {}", crate::setup::bin_report());
-    println!("  PATH: {}", crate::setup::path_report());
+    println!("  pantry: {}", crate::path::bin_report());
+    println!("  PATH: {}", crate::path::path_report());
 }
 
 fn join_names(names: &[String]) -> String {

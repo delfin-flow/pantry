@@ -20,12 +20,10 @@ conventions research in the text workspace; applied here).
   prints `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
 - **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
   `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
-- **Setup:** `pantry setup [--dry-run] [--bin-dir <dir>]` puts `~/.local/share/soar/bin`
-  (and, with `--bin-dir`, the pantry binary directory — what `install.sh` passes) on `PATH`
-  by appending one guarded, marked block to `~/.profile` per directory (idempotent: a block
-  already there is left alone; each marker lets `install.sh --uninstall` delete its block).
-  `pantry status` reports the binary dir and the soar bin dir under `Setup`, and the
-  self-check line warns while the soar dir exists off `PATH`.
+- **PATH reporting:** `pantry status` shows the binary's directory and the Soar package bin
+  dir under `Setup`, and the self-check line warns while `~/.local/share/soar/bin` exists
+  off `PATH` (hint: re-run the pantry installer). The PATH blocks themselves are written by
+  `install.sh` (decision 0009); pantry never edits `~/.profile`.
 - **Self-update:** `pantry upgrade` also checks the latest release of `pantry` itself
   (`releases/latest` redirect through `curl`), verifies the asset's sha256 in-process and
   replaces its own binary atomically; the dry-run reports the available version without
