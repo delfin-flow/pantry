@@ -58,7 +58,9 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   `~/.config/pantry/profiles/` or channel-installed `share/pantry/profiles/`; precedence
   later-wins (profile channels > other soar repos > pantry > apt); `pantry profile
   list|show|test|apply`; host config `[profile] active`; status + audit use the effective
-  profile policy.
+  profile policy. v0.6.1 (decision 0013): a profile pin's version wins over any other
+  installed copy and the conflicting copy is reported shadowed (owner removal command
+  printed; pantry never removes); coverage pass — more unit + integration tests.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

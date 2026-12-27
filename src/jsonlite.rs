@@ -66,3 +66,34 @@ pub fn json_string_field(item: &str, field: &str) -> Option<String> {
     None
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_items_and_ignores_braces_inside_strings() {
+        let text = r#"{"items":[{"name":"a","note":"has } and { braces","repo":"pantry"},{"name":"b","repo":"soarpkgs"}],"total":2}"#;
+        let items = json_items(text).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(json_string_field(&items[0], "name").as_deref(), Some("a"));
+        assert_eq!(
+            json_string_field(&items[0], "note").as_deref(),
+            Some("has } and { braces")
+        );
+        assert_eq!(json_string_field(&items[1], "repo").as_deref(), Some("soarpkgs"));
+    }
+
+    #[test]
+    fn handles_escaped_quotes_and_missing_fields() {
+        let item = r#"{"name":"with \"quote\"","repo":null}"#;
+        assert_eq!(
+            json_string_field(item, "name").as_deref(),
+            Some("with \"quote\"")
+        );
+        assert_eq!(json_string_field(item, "repo"), None);
+        assert_eq!(json_string_field(item, "missing"), None);
+        assert!(json_items("no json here").is_none());
+        assert_eq!(json_items(r#"{"items":[]}"#).unwrap().len(), 0);
+    }
+}

@@ -44,8 +44,11 @@ conventions research in the text workspace; applied here).
   entries win; host `[pin]`/`[audit] ignore` win over every profile. Precedence: profile
   channels (later wins) > other Soar repos (later wins) > `pantry` default channel > apt.
   `apply` prints a plan and delegates Soar installs (`soar install <pkg>@<version>:<repo>`);
-  apt is printed as a manual `sudo apt-get install <pkg>=<version>`. `status` shows the
-  active profile's pin states; `audit` uses the effective ignore/pin policy.
+  apt is printed as a manual `sudo apt-get install <pkg>=<version>`. The profile's version
+  wins over any other installed copy: a conflicting copy is reported as
+  `shadowed: apt <version> (remove manually: sudo apt-get remove <pkg>)` (or the Soar copy
+  when apt is the source) — pantry reports, never removes. `status` shows the active
+  profile's pin states; `audit` uses the effective ignore/pin policy.
 - **Config commands:** `pantry config test` validates `~/.config/pantry/config.toml` and
   prints the path + counts; `pantry config fresh [--force]` writes the example config
   (refuses an existing file unless `--force`, which keeps it as `config.toml.bak`);

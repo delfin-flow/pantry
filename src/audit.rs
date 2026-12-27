@@ -821,6 +821,29 @@ mod tests {
     }
 
     #[test]
+    fn detects_appimage_magic_bytes() {
+        let dir = std::env::temp_dir().join(format!("pantry-audit-magic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let mut type2 = b"\x7fELF\x02\x01\x01\x00".to_vec();
+        type2.extend_from_slice(b"AI\x02");
+        assert!(is_appimage(&write("type2.AppImage", &type2)));
+        let mut type1 = b"\x7fELF\x02\x01\x01\x00".to_vec();
+        type1.extend_from_slice(b"AI\x01");
+        assert!(is_appimage(&write("type1.AppImage", &type1)));
+        assert!(!is_appimage(&write("plain", b"just text, not an elf")));
+        let mut elf_only = b"\x7fELF\x02\x01\x01\x00".to_vec();
+        elf_only.extend_from_slice(b"no magic");
+        assert!(!is_appimage(&write("elf", &elf_only)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn parses_soar_query_json_items() {
         let text = r#"{"items":[{"name":"ventoy","family":null,"repo":"pantry","version":"1.1.19"},{"name":"ventoy","repo":"soarpkgs","version":"1.1.19-1"}],"total":2}"#;
         let items = json_items(text).unwrap();

@@ -414,6 +414,16 @@ processing = "4.5.8"
     }
 
     #[test]
+    fn parses_active_profiles_in_order() {
+        let config = parse("[profile]\nactive = [\"base\", \"acme\"]\n").unwrap();
+        assert_eq!(
+            config.active_profiles,
+            vec!["base".to_string(), "acme".to_string()]
+        );
+        assert!(parse("[profile]\nother = []\n").is_err());
+    }
+
+    #[test]
     fn empty_and_missing_sections_are_fine() {
         assert_eq!(parse("").unwrap(), Config::default());
         assert_eq!(parse("[audit]\n").unwrap(), Config::default());

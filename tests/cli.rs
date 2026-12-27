@@ -460,6 +460,22 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
     .unwrap();
     fs::set_permissions(&soar, fs::Permissions::from_mode(0o755)).unwrap();
 
+    // apt holds an older filezilla; the profile's Soar version shadows it.
+    let dpkg = bin.join("dpkg-query");
+    fs::write(
+        &dpkg,
+        "#!/bin/sh\ncase \"$*\" in *filezilla*) echo 3.72.1-1; exit 0;; esac\nexec /usr/bin/dpkg-query \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&dpkg, fs::Permissions::from_mode(0o755)).unwrap();
+    let apt_cache = bin.join("apt-cache");
+    fs::write(
+        &apt_cache,
+        "#!/bin/sh\nprintf 'filezilla:\\n  Installed: 3.72.1-1\\n  Candidate: 3.72.1-1\\n'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&apt_cache, fs::Permissions::from_mode(0o755)).unwrap();
+
     fs::write(
         home.join(".config/pantry/profiles/acme.toml"),
         "version = \"3\"\n[channels]\nsoar = [\"acme-work\"]\n[pin]\nfilezilla = \"20261220-013431\"\n",
@@ -500,6 +516,10 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
     assert!(dry.status.success(), "{}", stderr(&dry));
     let text = stdout(&dry);
     assert!(text.contains("soar install filezilla@20261220-013431:acme-work"), "{text}");
+    assert!(
+        text.contains("shadowed: apt 3.72.1-1 (remove manually: sudo apt-get remove filezilla)"),
+        "{text}"
+    );
     assert!(!log.exists(), "dry-run must not call soar install");
 
     let live = run(&["profile", "apply", "acme"], &envs);
@@ -508,10 +528,160 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
     assert!(calls.contains("install -y filezilla@20261220-013431:acme-work"), "{calls}");
 
     let status = run(&["status"], &envs);
+    let status_text = stdout(&status);
+    assert!(status_text.contains("Profile (acme)"), "{status_text}");
+    assert!(status_text.contains("shadowed: apt 3.72.1-1"), "{status_text}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn audit_reports_unmanaged_executables_and_desktop_entries() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = temp_dir("audit-scan2");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".local/bin")).unwrap();
+    fs::create_dir_all(home.join(".local/share/applications")).unwrap();
+    fs::create_dir_all(home.join("apps/MyApp")).unwrap();
+    let tool = home.join(".local/bin/mytool");
+    fs::write(&tool, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    let launch = home.join("apps/MyApp/launch");
+    fs::write(&launch, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&launch, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        home.join(".local/share/applications/myapp.desktop"),
+        format!(
+            "[Desktop Entry]\nName=My App\nExec={} --flag %U\n",
+            launch.display()
+        ),
+    )
+    .unwrap();
+
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("PATH", "/usr/bin:/bin"),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+    ];
+    let out = run(&["audit"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("Unmanaged executables ("), "{text}");
+    assert!(text.contains("~/.local/bin/mytool"), "{text}");
+    assert!(text.contains("Desktop entries (1)"), "{text}");
+    assert!(text.contains("myapp.desktop (My App)"), "{text}");
+
+    let verbose = run(&["audit", "--verbose"], &envs);
+    assert!(stdout(&verbose).contains("candidates: mytool"), "{}", stdout(&verbose));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn profile_installed_channel_profile_discovery_and_missing_active() {
+    let dir = temp_dir("profile-installed");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".config/pantry")).unwrap();
+    let installed_dir = home.join(".local/share/soar/packages/corp-profile-1.0-abc/share/pantry/profiles");
+    fs::create_dir_all(&installed_dir).unwrap();
+    fs::write(
+        installed_dir.join("corp.toml"),
+        "[pin]\nfilezilla = \"1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[profile]\nactive = [\"ghost\"]\n",
+    )
+    .unwrap();
+
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+        ("PATH", "/usr/bin:/bin"),
+    ];
+
+    let list = run(&["profile", "list"], &envs);
+    assert!(list.status.success(), "{}", stderr(&list));
+    let text = stdout(&list);
+    assert!(text.contains("corp"), "{text}");
+    assert!(text.contains("installed channel profile"), "{text}");
+
+    let show = run(&["profile", "show", "corp"], &envs);
+    assert!(show.status.success(), "{}", stderr(&show));
+    assert!(stdout(&show).contains("share/pantry/profiles/corp.toml"), "{}", stdout(&show));
+
+    // A local profile with the same id shadows the installed one.
+    fs::create_dir_all(home.join(".config/pantry/profiles")).unwrap();
+    fs::write(
+        home.join(".config/pantry/profiles/corp.toml"),
+        "version = \"2\"\n[pin]\nfilezilla = \"2.0\"\n",
+    )
+    .unwrap();
+    let show = run(&["profile", "show", "corp"], &envs);
+    let text = stdout(&show);
+    assert!(text.contains(".config/pantry/profiles/corp.toml"), "{text}");
+    assert!(!text.contains("installed channel profile"), "{text}");
+
+    // The missing active profile is reported by status and audit, not fatal.
+    let status = run(&["status"], &envs);
+    assert!(stdout(&status).contains("missing profile: ghost"), "{}", stdout(&status));
+    let audit = run(&["audit"], &envs);
+    assert!(audit.status.success(), "{}", stderr(&audit));
     assert!(
-        stdout(&status).contains("Profile (acme)"),
+        stdout(&audit).contains("active profile 'ghost' not found"),
         "{}",
-        stdout(&status)
+        stdout(&audit)
     );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn profile_active_merge_later_wins_and_host_pin_overrides() {
+    let dir = temp_dir("profile-merge");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".config/pantry/profiles")).unwrap();
+    fs::write(
+        home.join(".config/pantry/profiles/base.toml"),
+        "[pin]\nfilezilla = \"1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".config/pantry/profiles/acme.toml"),
+        "[pin]\nfilezilla = \"2.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[profile]\nactive = [\"base\", \"acme\"]\n",
+    )
+    .unwrap();
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+        ("PATH", "/usr/bin:/bin"),
+    ];
+
+    let status = run(&["status"], &envs);
+    let text = stdout(&status);
+    assert!(text.contains("Profile (base, acme)"), "{text}");
+    assert!(text.contains("filezilla 2.0"), "later active profile must win: {text}");
+    assert!(!text.contains("filezilla 1.0"), "{text}");
+
+    // Host [pin] is the most local layer and overrides every profile.
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[profile]\nactive = [\"base\", \"acme\"]\n[pin]\nfilezilla = \"9.9\"\n",
+    )
+    .unwrap();
+    let status = run(&["status"], &envs);
+    let text = stdout(&status);
+    assert!(text.contains("filezilla 9.9"), "{text}");
+    assert!(!text.contains("filezilla 2.0"), "{text}");
     let _ = fs::remove_dir_all(&dir);
 }

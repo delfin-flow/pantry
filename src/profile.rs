@@ -405,92 +405,172 @@ pub enum PinAction {
     Unavailable(String),
 }
 
+/// Another installed copy of the package that the chosen source shadows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shadow {
+    pub source: &'static str,
+    pub version: String,
+}
+
+impl Shadow {
+    /// What the owner's own tool would need to remove the shadowing copy — printed only;
+    /// pantry never removes packages (decision 0012).
+    pub fn removal(&self, package: &str) -> String {
+        match self.source {
+            "apt" => format!("sudo apt-get remove {package}"),
+            _ => format!("soar remove {package}"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinStatus {
     pub package: String,
     pub desired: String,
     pub installed: Option<(String, &'static str)>,
     pub action: PinAction,
+    /// Other installed copies the profile's version shadows (pantry only informs).
+    pub shadowed: Vec<Shadow>,
+}
+
+/// What the host currently has for one package (the inputs of `decide`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Facts<'a> {
+    pub soar_installed: &'a [String],
+    pub apt_installed: Option<&'a str>,
+    /// The soar query result; `None` when soar is not available.
+    pub soar_items: Option<&'a [SoarItem]>,
+    pub apt_has: bool,
+}
+
+/// The pure decision for one pin: the profile's version wins; another installed copy is
+/// reported as shadowed, never removed by pantry.
+pub fn decide(
+    package: &str,
+    desired: &str,
+    facts: Facts<'_>,
+    policy: &Policy,
+    configured: &[String],
+) -> PinStatus {
+    let Facts {
+        soar_installed,
+        apt_installed,
+        soar_items,
+        apt_has,
+    } = facts;
+    let soar_version = soar_installed.first().cloned();
+    let installed = soar_version
+        .clone()
+        .map(|version| (version, "soar"))
+        .or_else(|| apt_installed.map(|version| (version.to_string(), "apt")));
+    let soar_satisfied = soar_installed.iter().any(|v| v == desired);
+    let apt_satisfied = apt_installed == Some(desired);
+    let action = if soar_satisfied {
+        PinAction::Ok("soar")
+    } else if apt_satisfied {
+        PinAction::Ok("apt")
+    } else if let Some(item) = soar_items
+        .and_then(|items| best_soar_item(items, package, desired, policy, configured))
+    {
+        PinAction::SoarInstall(format!("soar install {}@{}:{}", package, desired, item.repo))
+    } else if apt_has {
+        PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
+    } else {
+        let mut versions: Vec<String> = soar_items
+            .unwrap_or(&[])
+            .iter()
+            .filter(|item| item.name.eq_ignore_ascii_case(package))
+            .map(|item| item.version.clone())
+            .collect();
+        versions.sort();
+        versions.dedup();
+        if versions.is_empty() {
+            if soar_items.is_none() {
+                PinAction::Unavailable(
+                    "not in apt, and soar is not on PATH (release-asset channels not checked)"
+                        .to_string(),
+                )
+            } else {
+                PinAction::Unavailable("not in any Soar channel or apt".to_string())
+            }
+        } else {
+            PinAction::Unavailable(format!(
+                "version {desired} not in any channel (has {})",
+                versions.join(", ")
+            ))
+        }
+    };
+    // The chosen source shadows the other one; pantry reports the conflict, the owner's
+    // tool removes it.
+    let solution_source = match &action {
+        PinAction::Ok(source) => Some(*source),
+        PinAction::SoarInstall(_) => Some("soar"),
+        PinAction::AptInstall(_) => Some("apt"),
+        PinAction::Unavailable(_) => None,
+    };
+    let mut shadowed = Vec::new();
+    if solution_source == Some("soar") {
+        if let Some(version) = apt_installed {
+            shadowed.push(Shadow {
+                source: "apt",
+                version: version.to_string(),
+            });
+        }
+    } else if solution_source == Some("apt") && !soar_installed.is_empty() {
+        shadowed.push(Shadow {
+            source: "soar",
+            version: soar_installed.join(", "),
+        });
+    }
+    PinStatus {
+        package: package.to_string(),
+        desired: desired.to_string(),
+        installed,
+        action,
+        shadowed,
+    }
 }
 
 /// Evaluate pins (desired versions) against installed state and the channels.
 pub fn evaluate(pins: &[(String, String)], policy: &Policy) -> Vec<PinStatus> {
     let configured = soar_repos().unwrap_or_default();
     let installed_soar = soar_installed();
-    let mut queries: BTreeMap<String, Vec<SoarItem>> = BTreeMap::new();
+    let mut queries: BTreeMap<String, Option<Vec<SoarItem>>> = BTreeMap::new();
     let mut out = Vec::new();
     for (package, desired) in pins {
-        let soar_version = installed_soar.as_ref().and_then(|items| {
-            items
-                .iter()
-                .find(|item| item.name.eq_ignore_ascii_case(package))
-                .map(|item| item.version.clone())
-        });
-        let apt_version = dpkg_version(package);
-        let installed = soar_version
-            .clone()
-            .map(|version| (version, "soar"))
-            .or_else(|| apt_version.clone().map(|version| (version, "apt")));
-        if soar_version.as_deref() == Some(desired.as_str()) {
-            out.push(PinStatus {
-                package: package.clone(),
-                desired: desired.clone(),
-                installed,
-                action: PinAction::Ok("soar"),
-            });
-            continue;
-        }
-        if apt_version.as_deref() == Some(desired.as_str()) {
-            out.push(PinStatus {
-                package: package.clone(),
-                desired: desired.clone(),
-                installed,
-                action: PinAction::Ok("apt"),
-            });
-            continue;
-        }
-        let items = queries
-            .entry(package.clone())
-            .or_insert_with(|| soar_query(package).unwrap_or_default());
-        let action = match best_soar_item(items, package, desired, policy, &configured) {
-            Some(item) => PinAction::SoarInstall(format!(
-                "soar install {}@{}:{}",
-                package, desired, item.repo
-            )),
-            None if apt_has_version(package, desired) => {
-                PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
-            }
-            None => {
-                let mut versions: Vec<String> = items
+        let soar_versions: Vec<String> = installed_soar
+            .as_ref()
+            .map(|items| {
+                items
                     .iter()
                     .filter(|item| item.name.eq_ignore_ascii_case(package))
                     .map(|item| item.version.clone())
-                    .collect();
-                versions.sort();
-                versions.dedup();
-                if versions.is_empty() {
-                    if installed_soar.is_none() {
-                        PinAction::Unavailable(
-                            "not in apt, and soar is not on PATH (release-asset channels not checked)"
-                                .to_string(),
-                        )
-                    } else {
-                        PinAction::Unavailable("not in any Soar channel or apt".to_string())
-                    }
-                } else {
-                    PinAction::Unavailable(format!(
-                        "version {desired} not in any channel (has {})",
-                        versions.join(", ")
-                    ))
-                }
-            }
+                    .collect()
+            })
+            .unwrap_or_default();
+        let apt_version = dpkg_version(package);
+        let satisfied = soar_versions.iter().any(|v| v == desired)
+            || apt_version.as_deref() == Some(desired.as_str());
+        let items_opt: Option<Vec<SoarItem>> = if satisfied {
+            None
+        } else {
+            queries
+                .entry(package.clone())
+                .or_insert_with(|| soar_query(package))
+                .clone()
         };
-        out.push(PinStatus {
-            package: package.clone(),
-            desired: desired.clone(),
-            installed,
-            action,
-        });
+        out.push(decide(
+            package,
+            desired,
+            Facts {
+                soar_installed: &soar_versions,
+                apt_installed: apt_version.as_deref(),
+                soar_items: items_opt.as_deref(),
+                apt_has: apt_has_version(package, desired),
+            },
+            policy,
+            &configured,
+        ));
     }
     out
 }
@@ -503,12 +583,10 @@ fn installed_summary(status: &PinStatus) -> String {
 }
 
 pub fn plan_line(status: &PinStatus) -> String {
-    match &status.action {
+    let base = match &status.action {
         PinAction::Ok(via) => format!(
             "{} {} — ok (installed {}, {via})",
-            status.package,
-            status.desired,
-            status.desired
+            status.package, status.desired, status.desired
         ),
         PinAction::SoarInstall(spec) => format!(
             "{} {} — {} → {spec}",
@@ -528,7 +606,23 @@ pub fn plan_line(status: &PinStatus) -> String {
             status.desired,
             installed_summary(status)
         ),
+    };
+    if status.shadowed.is_empty() {
+        return base;
     }
+    let shadows: Vec<String> = status
+        .shadowed
+        .iter()
+        .map(|shadow| {
+            format!(
+                "{} {} (remove manually: {})",
+                shadow.source,
+                shadow.version,
+                shadow.removal(&status.package)
+            )
+        })
+        .collect();
+    format!("{base} — shadowed: {}", shadows.join("; "))
 }
 
 fn channel_checks(profile: &Profile) -> Vec<String> {
@@ -785,6 +879,7 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
     let mut manual = 0usize;
     let mut missing = 0usize;
     let mut failed = 0usize;
+    let shadowed: usize = statuses.iter().map(|status| status.shadowed.len()).sum();
     for status in &statuses {
         match &status.action {
             PinAction::Ok(_) => {
@@ -814,26 +909,27 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
                     }
                 }
             }
-            PinAction::AptInstall(command) => {
+            PinAction::AptInstall(_) => {
                 manual += 1;
-                say(format!(
-                    "  {} {} — {} — manual (apt): {command}",
-                    status.package,
-                    status.desired,
-                    installed_summary(status)
-                ));
+                say(format!("  {}", plan_line(status)));
             }
-            PinAction::Unavailable(reason) => {
+            PinAction::Unavailable(_) => {
                 missing += 1;
-                say(format!("  {} {} — unavailable: {reason}", status.package, status.desired));
+                say(format!("  {}", plan_line(status)));
             }
         }
     }
     say(String::new());
     say("Summary".to_string());
-    say(format!(
-        "  ok: {ok} · manual (apt): {manual} · unavailable: {missing} · failed: {failed}"
-    ));
+    if shadowed > 0 {
+        say(format!(
+            "  ok: {ok} · manual (apt): {manual} · unavailable: {missing} · failed: {failed} · shadowed: {shadowed}"
+        ));
+    } else {
+        say(format!(
+            "  ok: {ok} · manual (apt): {manual} · unavailable: {missing} · failed: {failed}"
+        ));
+    }
     say(format!(
         "  result: {}",
         if failed > 0 {
@@ -894,6 +990,77 @@ ignore = ["~/.local/bin/pi"]
         assert!(parse_profile(Path::new("/x/acme.toml"), text, false).is_err());
         let text = "[pin]\nfoo = 1\n";
         assert!(parse_profile(Path::new("/x/acme.toml"), text, false).is_err());
+    }
+
+    fn facts<'a>(
+        soar_installed: &'a [String],
+        apt_installed: Option<&'a str>,
+        soar_items: Option<&'a [SoarItem]>,
+        apt_has: bool,
+    ) -> Facts<'a> {
+        Facts {
+            soar_installed,
+            apt_installed,
+            soar_items,
+            apt_has,
+        }
+    }
+
+    #[test]
+    fn decide_prefers_the_profile_version_and_reports_shadows() {
+        let policy = Policy {
+            soar_channels: vec!["acme-core".to_string()],
+            ..Default::default()
+        };
+        let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
+        let items = vec![
+            SoarItem { name: "foo".into(), repo: "pantry".into(), version: "2.0".into() },
+            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "2.0".into() },
+        ];
+        // apt has 1.0; the profile wants 2.0 → Soar install through the profile channel,
+        // and the apt copy is reported as shadowed (pantry never removes it).
+        let status = decide("foo", "2.0", facts(&[], Some("1.0"), Some(&items), false), &policy, &configured);
+        assert_eq!(
+            status.action,
+            PinAction::SoarInstall("soar install foo@2.0:acme-core".into())
+        );
+        assert_eq!(status.shadowed, vec![Shadow { source: "apt", version: "1.0".into() }]);
+        assert!(plan_line(&status).contains(
+            "shadowed: apt 1.0 (remove manually: sudo apt-get remove foo)"
+        ));
+
+        // Already at the profile's version via Soar: ok, the apt copy still shadowed.
+        let status = decide("foo", "2.0", facts(&["2.0".into()], Some("1.0"), Some(&items), false), &policy, &configured);
+        assert_eq!(status.action, PinAction::Ok("soar"));
+        assert_eq!(status.shadowed.len(), 1);
+
+        // Only apt has the profile's version: apt is the action, the Soar copy is shadowed.
+        let status = decide("foo", "3.0", facts(&["2.0".into()], None, Some(&items), true), &policy, &configured);
+        assert_eq!(
+            status.action,
+            PinAction::AptInstall("sudo apt-get install foo=3.0".into())
+        );
+        assert_eq!(status.shadowed, vec![Shadow { source: "soar", version: "2.0".into() }]);
+
+        // Already at the profile's version via apt, with a Soar copy shadowed.
+        let status = decide("foo", "3.0", facts(&["2.0".into()], Some("3.0"), Some(&items), true), &policy, &configured);
+        assert_eq!(status.action, PinAction::Ok("apt"));
+        assert_eq!(status.shadowed.len(), 1);
+
+        // No channel has the version: unavailable and it says what versions exist.
+        let status = decide("foo", "9.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        assert!(matches!(
+            &status.action,
+            PinAction::Unavailable(reason) if reason.contains("version 9.0 not in any channel (has 2.0)")
+        ));
+        assert!(status.shadowed.is_empty());
+
+        // Soar unavailable and apt lacks it: the unavailable reason says so.
+        let status = decide("foo", "9.0", facts(&[], None, None, false), &policy, &configured);
+        assert!(matches!(
+            &status.action,
+            PinAction::Unavailable(reason) if reason.contains("soar is not on PATH")
+        ));
     }
 
     #[test]
