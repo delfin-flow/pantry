@@ -1,9 +1,9 @@
-//! `pantry setup` — make the workstation ready for pantry's channels.
+//! `pantry setup` — put the directories pantry's channels install into on `PATH`.
 //!
-//! One thing is needed on a fresh machine: Soar installs package commands as symlinks in
-//! `~/.local/share/soar/bin`, which is not on `PATH` until something adds it (neither the
-//! Soar installer nor the desktop does). `pantry setup` appends a guarded block to
-//! `~/.profile`; the write is idempotent and the block is marked so it can be removed.
+//! Two directories matter: Soar's package bin dir (`~/.local/share/soar/bin`, never added by
+//! Soar's own installer) and, when the installer passes `--bin-dir`, the directory the
+//! `pantry` binary lives in. Each is one guarded, marked block appended to `~/.profile`;
+//! writes are idempotent and the marker lets the uninstaller remove the block again.
 
 use std::fs;
 use std::io::Write;
@@ -13,14 +13,26 @@ use std::process::ExitCode;
 /// The Soar package bin dir, relative to `$HOME`.
 pub const SOAR_BIN_REL: &str = ".local/share/soar/bin";
 
-/// The block appended to `~/.profile` (POSIX sh, guarded so a double source is harmless).
-pub const PROFILE_BLOCK: &str = "\n# soar package bin (pantry setup)\ncase \":$PATH:\" in\n  *\":$HOME/.local/share/soar/bin:\"*) ;;\n  *) PATH=\"$HOME/.local/share/soar/bin:$PATH\" ;;\nesac\n";
+pub const SOAR_MARKER: &str = "# soar package bin (pantry setup)";
+pub const BIN_MARKER: &str = "# pantry binary directory (pantry setup)";
+
+fn block(marker: &str, dir_expr: &str) -> String {
+    format!(
+        "\n{marker}\ncase \":$PATH:\" in\n  *\":{dir_expr}:\"*) ;;\n  *) PATH=\"{dir_expr}:$PATH\" ;;\nesac\n"
+    )
+}
 
 fn home_dir() -> Result<PathBuf, String> {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|path| !path.as_os_str().is_empty())
         .ok_or_else(|| "HOME is not set".to_string())
+}
+
+fn on_path(dir: &Path) -> bool {
+    std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).any(|entry| entry == dir))
+        .unwrap_or(false)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,10 +52,7 @@ pub fn path_state() -> PathState {
     if !dir.is_dir() {
         return PathState::Missing;
     }
-    let on_path = std::env::var_os("PATH")
-        .map(|paths| std::env::split_paths(&paths).any(|entry| entry == dir))
-        .unwrap_or(false);
-    if on_path {
+    if on_path(&dir) {
         PathState::OnPath
     } else {
         PathState::OffPath
@@ -65,19 +74,52 @@ pub fn path_report() -> String {
     }
 }
 
+/// The directory the running `pantry` binary lives in, and whether it is on `PATH`.
+pub fn bin_report() -> String {
+    let Ok(exe) = std::env::current_exe() else {
+        return "unknown".to_string();
+    };
+    let Some(dir) = exe.parent() else {
+        return "unknown".to_string();
+    };
+    if on_path(dir) {
+        format!("{} on PATH", dir.display())
+    } else {
+        format!(
+            "{} not on PATH — reinstall with install.sh or run 'pantry setup --bin-dir {}'",
+            dir.display(),
+            dir.display()
+        )
+    }
+}
+
+/// A directory written into a shell block: `$HOME/...` when it lives under the home dir,
+/// the literal path otherwise.
+fn dir_expr(dir: &Path, home: &Path) -> String {
+    match dir.strip_prefix(home) {
+        Ok(rel) if !rel.as_os_str().is_empty() => format!("$HOME/{}", rel.display()),
+        _ => dir.display().to_string(),
+    }
+}
+
 enum BlockOutcome {
     Already,
     Added,
     WouldAdd,
 }
 
-fn ensure_profile_block(profile: &Path, dry_run: bool) -> Result<BlockOutcome, String> {
+fn ensure_block(
+    profile: &Path,
+    marker: &str,
+    dir_expr: &str,
+    dry_run: bool,
+) -> Result<BlockOutcome, String> {
     let existing = match fs::read_to_string(profile) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(err) => return Err(format!("cannot read {}: {err}", profile.display())),
     };
-    if existing.contains(SOAR_BIN_REL) {
+    if existing.contains(marker) {
         return Ok(BlockOutcome::Already);
     }
     if dry_run {
@@ -87,7 +129,7 @@ fn ensure_profile_block(profile: &Path, dry_run: bool) -> Result<BlockOutcome, S
     if !existing.is_empty() && !existing.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(PROFILE_BLOCK);
+    text.push_str(&block(marker, dir_expr));
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -98,8 +140,29 @@ fn ensure_profile_block(profile: &Path, dry_run: bool) -> Result<BlockOutcome, S
     Ok(BlockOutcome::Added)
 }
 
-/// `pantry setup [--dry-run]`.
-pub fn setup(dry_run: bool) -> ExitCode {
+fn report(outcome: BlockOutcome, profile: &Path, marker: &str, dir_expr: &str) {
+    match outcome {
+        BlockOutcome::Already => {
+            println!(
+                "setup: {} already puts {dir_expr} on PATH",
+                profile.display()
+            );
+        }
+        BlockOutcome::Added => {
+            println!("setup: appended {dir_expr} to PATH in {}", profile.display());
+        }
+        BlockOutcome::WouldAdd => {
+            println!(
+                "setup (dry-run) — would append to {}:",
+                profile.display()
+            );
+            print!("{}", block(marker, dir_expr));
+        }
+    }
+}
+
+/// `pantry setup [--dry-run] [--bin-dir <dir>]`.
+pub fn setup(dry_run: bool, bin_dir: Option<&Path>) -> ExitCode {
     let home = match home_dir() {
         Ok(home) => home,
         Err(err) => {
@@ -108,29 +171,34 @@ pub fn setup(dry_run: bool) -> ExitCode {
         }
     };
     let profile = home.join(".profile");
-    match ensure_profile_block(&profile, dry_run) {
-        Ok(BlockOutcome::Already) => {
-            println!("setup: ~/.profile already puts ~/{SOAR_BIN_REL} on PATH");
-        }
-        Ok(BlockOutcome::Added) => {
-            println!(
-                "setup: appended the PATH block to {}",
-                profile.display()
-            );
-        }
-        Ok(BlockOutcome::WouldAdd) => {
-            println!("setup (dry-run) — would append to {}:", profile.display());
-            print!("{PROFILE_BLOCK}");
-            return ExitCode::SUCCESS;
-        }
+
+    let soar_expr = format!("$HOME/{SOAR_BIN_REL}");
+    match ensure_block(&profile, SOAR_MARKER, &soar_expr, dry_run) {
+        Ok(outcome) => report(outcome, &profile, SOAR_MARKER, &soar_expr),
         Err(err) => {
             eprintln!("error: {err}");
             return ExitCode::from(1);
         }
     }
-    if matches!(path_state(), PathState::OffPath) {
+
+    if let Some(dir) = bin_dir {
+        if on_path(dir) {
+            println!("setup: {} is already on PATH", dir.display());
+        } else {
+            let expr = dir_expr(dir, &home);
+            match ensure_block(&profile, BIN_MARKER, &expr, dry_run) {
+                Ok(outcome) => report(outcome, &profile, BIN_MARKER, &expr),
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::from(1);
+                }
+            }
+        }
+    }
+
+    if !dry_run && matches!(path_state(), PathState::OffPath) {
         println!(
-            "note: this shell's PATH does not include it yet — run: export PATH=\"$HOME/{SOAR_BIN_REL}:$PATH\" (or open a new login shell)"
+            "note: this shell's PATH does not include ~/{SOAR_BIN_REL} yet — run: export PATH=\"$HOME/{SOAR_BIN_REL}:$PATH\" (or open a new login shell)"
         );
     }
     ExitCode::SUCCESS
@@ -151,34 +219,43 @@ mod tests {
     }
 
     #[test]
-    fn profile_block_is_added_once_and_dry_run_writes_nothing() {
+    fn block_is_added_once_and_dry_run_writes_nothing() {
         let dir = temp_dir("block");
         let profile = dir.join(".profile");
         fs::write(&profile, "# existing\n").unwrap();
 
         assert!(matches!(
-            ensure_profile_block(&profile, true).unwrap(),
+            ensure_block(&profile, SOAR_MARKER, "$HOME/.local/share/soar/bin", true).unwrap(),
             BlockOutcome::WouldAdd
         ));
         assert_eq!(fs::read_to_string(&profile).unwrap(), "# existing\n");
 
         assert!(matches!(
-            ensure_profile_block(&profile, false).unwrap(),
+            ensure_block(&profile, SOAR_MARKER, "$HOME/.local/share/soar/bin", false).unwrap(),
             BlockOutcome::Added
         ));
         let text = fs::read_to_string(&profile).unwrap();
         assert!(text.starts_with("# existing\n"));
-        assert_eq!(text.matches("pantry setup").count(), 1);
+        assert_eq!(text.matches(SOAR_MARKER).count(), 1);
         assert!(text.contains("PATH=\"$HOME/.local/share/soar/bin:$PATH\""));
 
         assert!(matches!(
-            ensure_profile_block(&profile, false).unwrap(),
+            ensure_block(&profile, SOAR_MARKER, "$HOME/.local/share/soar/bin", false).unwrap(),
             BlockOutcome::Already
         ));
         assert_eq!(
-            fs::read_to_string(&profile).unwrap().matches("pantry setup").count(),
+            fs::read_to_string(&profile).unwrap().matches(SOAR_MARKER).count(),
             1
         );
+
+        // A second block (the binary dir) is independent of the first.
+        assert!(matches!(
+            ensure_block(&profile, BIN_MARKER, "$HOME/.local/bin", false).unwrap(),
+            BlockOutcome::Added
+        ));
+        let text = fs::read_to_string(&profile).unwrap();
+        assert_eq!(text.matches(BIN_MARKER).count(), 1);
+        assert_eq!(text.matches(SOAR_MARKER).count(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -188,7 +265,7 @@ mod tests {
         let profile = dir.join(".profile");
         fs::write(&profile, "export FOO=1").unwrap();
         assert!(matches!(
-            ensure_profile_block(&profile, false).unwrap(),
+            ensure_block(&profile, SOAR_MARKER, "$HOME/x", false).unwrap(),
             BlockOutcome::Added
         ));
         let text = fs::read_to_string(&profile).unwrap();
@@ -197,10 +274,20 @@ mod tests {
         let fresh = dir.join("fresh/profile");
         fs::create_dir_all(fresh.parent().unwrap()).unwrap();
         assert!(matches!(
-            ensure_profile_block(&fresh, false).unwrap(),
+            ensure_block(&fresh, SOAR_MARKER, "$HOME/x", false).unwrap(),
             BlockOutcome::Added
         ));
-        assert!(fs::read_to_string(&fresh).unwrap().contains(SOAR_BIN_REL));
+        assert!(fs::read_to_string(&fresh).unwrap().contains("# soar package bin"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dir_expr_is_home_relative_only_inside_home() {
+        let home = Path::new("/home/demo");
+        assert_eq!(
+            dir_expr(Path::new("/home/demo/.local/bin"), home),
+            "$HOME/.local/bin"
+        );
+        assert_eq!(dir_expr(Path::new("/opt/pantry/bin"), home), "/opt/pantry/bin");
     }
 }

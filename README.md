@@ -22,7 +22,18 @@ Artifacts are never committed here — upstream releases and GitHub Releases hol
 
 ## Install
 
-Grab the static binary for your architecture from the [latest release](https://github.com/delfin-flow/pantry/releases/latest) — `pantry-x86_64-linux` on x86_64 workstations, `pantry-aarch64-linux` on the Pi (arm64) — make it executable and put it on `PATH` (for example `install -m 755 pantry-aarch64-linux ~/.local/bin/pantry`).
+```sh
+curl -fsSL https://raw.githubusercontent.com/delfin-flow/pantry/main/install.sh | sh
+```
+
+Detects the architecture (x86_64 / aarch64), downloads the release asset and its `.sha256`,
+verifies the checksum, installs `~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides) and runs
+`pantry setup --bin-dir` so the PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`)
+land in `~/.profile`. Pin a release with `| sh -s -- --version v0.4.0`; remove with
+`| sh -s -- --uninstall` (deletes the binary and pantry's own PATH block; Soar's packages and
+block stay). Upgrade by running `pantry upgrade` — it checks the latest release and replaces
+itself alongside the Soar/apt delegation. Decision
+[`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md).
 
 ## Current state
 

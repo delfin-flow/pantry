@@ -1,5 +1,6 @@
 mod feeds;
 mod pgp;
+mod selfupdate;
 mod setup;
 mod status;
 mod upgrade;
@@ -20,8 +21,8 @@ Usage:
                                    Delete only pantry's two files (packages stay)
   pantry upgrade [--yes] [--dry-run]
                                    Delegate upgrades to Soar and apt; audit feeds
-  pantry setup [--dry-run]
-                                   Put ~/.local/share/soar/bin on PATH (~/.profile)
+  pantry setup [--dry-run] [--bin-dir <dir>]
+                                   Put ~/.local/share/soar/bin (and <dir>) on PATH (~/.profile)
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -75,13 +76,14 @@ Options:
 ";
 
 const HELP_SETUP: &str = "\
-pantry setup — put ~/.local/share/soar/bin on PATH
+pantry setup — put ~/.local/share/soar/bin (and an install dir) on PATH
 
 Usage:
-  pantry setup [--dry-run]
+  pantry setup [--dry-run] [--bin-dir <dir>]
 
 Options:
-  --dry-run      print the block without writing ~/.profile
+  --dry-run        print the block without writing ~/.profile
+  --bin-dir <dir>  also ensure <dir> (the pantry binary directory) is on PATH
 ";
 
 const HELP_UPGRADE: &str = "\
@@ -161,8 +163,10 @@ fn setup_command(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut dry_run = false;
+    let mut bin_dir: Option<std::path::PathBuf> = None;
     let mut positional_only = false;
-    for arg in args {
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
         if !positional_only && arg == "--" {
             positional_only = true;
             continue;
@@ -171,12 +175,29 @@ fn setup_command(args: &[String]) -> ExitCode {
             dry_run = true;
             continue;
         }
+        if !positional_only && arg == "--bin-dir" {
+            match iter.next() {
+                Some(value) => bin_dir = Some(std::path::PathBuf::from(value)),
+                None => {
+                    eprintln!("error: --bin-dir needs a directory");
+                    eprintln!("usage: pantry setup [--dry-run] [--bin-dir <dir>]");
+                    return ExitCode::from(2);
+                }
+            }
+            continue;
+        }
+        if !positional_only {
+            if let Some(value) = arg.strip_prefix("--bin-dir=") {
+                bin_dir = Some(std::path::PathBuf::from(value));
+                continue;
+            }
+        }
         eprintln!("error: unexpected argument '{arg}'");
         eprintln!("hint: run 'pantry setup --help'");
-        eprintln!("usage: pantry setup [--dry-run]");
+        eprintln!("usage: pantry setup [--dry-run] [--bin-dir <dir>]");
         return ExitCode::from(2);
     }
-    setup::setup(dry_run)
+    setup::setup(dry_run, bin_dir.as_deref())
 }
 
 fn is_help_flag(arg: &str) -> bool {

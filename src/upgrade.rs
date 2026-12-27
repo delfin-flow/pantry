@@ -190,9 +190,13 @@ pub fn run(opts: UpgradeArgs) -> ExitCode {
         }
     };
     say(format!(
-        "pantry upgrade{} — delegating to Soar and apt (pantry never resolves)",
+        "pantry upgrade{} — delegating to Soar and apt, and checking its own release",
         if opts.dry_run { " (dry-run)" } else { "" }
     ));
+    say(String::new());
+
+    say("pantry (self)".to_string());
+    let self_outcome = crate::selfupdate::run(opts.dry_run, &|text| say(text));
     say(String::new());
 
     let delegates = plan(opts.yes);
@@ -217,7 +221,8 @@ pub fn run(opts: UpgradeArgs) -> ExitCode {
     say(String::new());
 
     say("Summary".to_string());
-    let mut failed = false;
+    let mut failed = self_outcome.failed();
+    say(format!("  pantry (self): {}", self_outcome.summary()));
     for (delegate, outcome) in &outcomes {
         if outcome.failed() {
             failed = true;

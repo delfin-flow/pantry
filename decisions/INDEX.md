@@ -12,3 +12,4 @@ the line, open the entry only when it matters.
 | 0005 | 2026-12-21 | `docs/plan.md` is the single design + product authority; product framing folded into §11–§17, standalone `pantry-user-proposal.md` removed | current |
 | 0006 | 2026-12-21 | Pi/aarch64 validation target is Debian GNU/Linux 13 trixie on `rasptv` — supersedes decision 0001's Raspberry Pi OS arm64 line | current |
 | 0007 | 2026-12-24 | Installation never builds; packaging/builds are allowed outside the install (ad-hoc Docker or GitHub Actions, incl. arm64; self-built artifacts as release assets of their own packaging repo) | current |
+| 0008 | 2026-12-27 | pantry lifecycle — `install.sh` installs/uninstalls (with `pantry setup --bin-dir`), `pantry upgrade` self-updates from the latest release (curl + in-process sha256) | current |

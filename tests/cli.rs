@@ -265,6 +265,7 @@ fn upgrade_dry_run_keeps_the_feeds_audit_on_stdout() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let text = stdout(&out);
     assert!(text.starts_with("pantry upgrade (dry-run)"));
+    assert!(text.contains("pantry (self)"));
     assert!(text.contains(&format!("{FEED_ID}  absent  —")));
     assert!(text.contains("Summary"));
     assert!(!stderr(&out).contains(&format!("{FEED_ID}  absent  —")));
@@ -297,6 +298,7 @@ fn upgrade_live_keeps_the_feeds_audit_off_stdout() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(stdout(&out), "", "live upgrade must not write to stdout");
     let err = stderr(&out);
+    assert!(err.contains("pantry (self)"));
     assert!(err.contains(&format!("{FEED_ID}  absent  —")));
     assert!(err.contains("result: ok"));
     let _ = fs::remove_dir_all(&dir);
@@ -332,6 +334,18 @@ fn setup_appends_the_path_block_once_and_dry_run_writes_nothing() {
     let help = run(&["setup", "--help"], &[]);
     assert!(help.status.success());
     assert!(stdout(&help).starts_with("pantry setup"));
+
+    // --bin-dir adds the binary-directory block (under $HOME, so written $HOME-relative).
+    let bindir = home.join(".local/bin");
+    fs::create_dir_all(&bindir).unwrap();
+    let out = run(
+        &["setup", "--bin-dir", bindir.to_str().unwrap()],
+        &[("HOME", home.to_str().unwrap())],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = fs::read_to_string(&profile).unwrap();
+    assert!(text.contains("# pantry binary directory (pantry setup)"));
+    assert!(text.contains("PATH=\"$HOME/.local/bin:$PATH\""));
     let _ = fs::remove_dir_all(&dir);
 }
 
