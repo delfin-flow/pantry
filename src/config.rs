@@ -1,6 +1,6 @@
 //! Pantry's own host config: `~/.config/pantry/config.toml` (`$XDG_CONFIG_HOME/pantry/`).
 //!
-//! Hand-edited only — no command writes it. Two things live here:
+//! Hand-edited only — no command writes it. Three things live here:
 //!
 //! ```toml
 //! [audit]
@@ -8,6 +8,9 @@
 //!
 //! [pin]
 //! missioncenter = "1.2.0"                    # version to ask for in the audit's migration command
+//!
+//! [profile]
+//! active = ["base", "acme"]                 # shared profiles, later entries override earlier
 //! ```
 //!
 //! Ignore entries are exact paths (`~/` expands to `$HOME`) or bare names (the item's basename).
@@ -20,34 +23,24 @@ use std::process::{Command, ExitCode};
 pub struct Config {
     pub ignore: Vec<String>,
     pub pins: Vec<(String, String)>,
+    /// Active profiles by id, in order — later entries override earlier ones.
+    pub active_profiles: Vec<String>,
 }
 
-impl Config {
-    /// Whether `path` (with `name` = its basename or app name) is ignored by config.
-    pub fn is_ignored(&self, path: &Path, name: &str) -> bool {
-        self.ignore.iter().any(|entry| {
-            let entry = entry.trim();
-            if entry.is_empty() {
-                return false;
-            }
-            if entry.starts_with('/') || entry.starts_with('~') {
-                expand_home(entry).is_some_and(|expanded| expanded == path)
-            } else {
-                entry == name
-                    || path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|base| base == entry)
-            }
-        })
+/// Whether one `ignore` entry matches `path` (with `name` = its basename or app name).
+pub(crate) fn entry_matches(entry: &str, path: &Path, name: &str) -> bool {
+    let entry = entry.trim();
+    if entry.is_empty() {
+        return false;
     }
-
-    /// The desired version for `package`, if `[pin]` names one.
-    pub fn pin(&self, package: &str) -> Option<&str> {
-        self.pins
-            .iter()
-            .find(|(name, _)| name == package)
-            .map(|(_, version)| version.as_str())
+    if entry.starts_with('/') || entry.starts_with('~') {
+        expand_home(entry).is_some_and(|expanded| expanded == path)
+    } else {
+        entry == name
+            || path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|base| base == entry)
     }
 }
 
@@ -92,7 +85,7 @@ pub fn load() -> Result<Config, String> {
     parse(&text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
-fn parse_string_value(raw: &str) -> Result<String, String> {
+pub(crate) fn parse_string_value(raw: &str) -> Result<String, String> {
     let raw = raw.trim();
     let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
         return Err(format!("expected a quoted string, found `{raw}`"));
@@ -103,7 +96,7 @@ fn parse_string_value(raw: &str) -> Result<String, String> {
     Ok(inner.to_string())
 }
 
-fn parse_string_array(raw: &str) -> Result<Vec<String>, String> {
+pub(crate) fn parse_string_array(raw: &str) -> Result<Vec<String>, String> {
     let raw = raw.trim();
     let Some(inner) = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']')) else {
         return Err(format!("expected an array, found `{raw}`"));
@@ -141,7 +134,7 @@ fn parse(text: &str) -> Result<Config, String> {
                 return Err(format!("line {}: unterminated section header", index + 1));
             };
             section = name.trim().to_string();
-            if !matches!(section.as_str(), "audit" | "pin") {
+            if !matches!(section.as_str(), "audit" | "pin" | "profile") {
                 return Err(format!("line {}: unknown section [{section}]", index + 1));
             }
             continue;
@@ -166,6 +159,12 @@ fn parse(text: &str) -> Result<Config, String> {
                 }
                 config.pins.push((key.to_string(), version));
             }
+            "profile" => {
+                if key != "active" {
+                    return Err(at(format!("unknown key `{key}` in [profile]")));
+                }
+                config.active_profiles = parse_string_array(value).map_err(at)?;
+            }
             _ => return Err(at(format!("key `{key}` outside a section"))),
         }
     }
@@ -180,6 +179,9 @@ pub const TEMPLATE: &str = "\
 #                   $HOME) or bare basenames of the file/app.
 # [pin]           — the version you want `pantry audit` to print in a migration command
 #                   (`soar install <package>@<version>`, only when a channel carries it).
+# [profile] active — shared profiles by id (later entries win on conflicts); profiles live
+#                   in ~/.config/pantry/profiles/<id>.toml or come installed by a Soar
+#                   channel package (share/pantry/profiles/<id>.toml). See `pantry profile`.
 #
 # Example:
 #   [audit]
@@ -187,11 +189,17 @@ pub const TEMPLATE: &str = "\
 #
 #   [pin]
 #   missioncenter = \"1.2.0\"
+#
+#   [profile]
+#   active = [\"acme\"]
 
 [audit]
 ignore = []
 
 [pin]
+
+[profile]
+active = []
 ";
 
 pub enum FreshOutcome {
@@ -297,10 +305,11 @@ pub fn command(args: &[String]) -> ExitCode {
                 Ok(config) => {
                     if path.exists() {
                         println!(
-                            "config ok: {} ({} ignored, {} pin(s))",
+                            "config ok: {} ({} ignored, {} pin(s), {} profile(s))",
                             path.display(),
                             config.ignore.len(),
-                            config.pins.len()
+                            config.pins.len(),
+                            config.active_profiles.len()
                         );
                     } else {
                         println!("config ok: no file at {} (defaults)", path.display());
@@ -392,9 +401,16 @@ processing = "4.5.8"
 "#;
         let config = parse(text).unwrap();
         assert_eq!(config.ignore, vec!["~/.local/bin/pi", "kubectl"]);
-        assert_eq!(config.pin("missioncenter"), Some("1.2.0"));
-        assert_eq!(config.pin("processing"), Some("4.5.8"));
-        assert_eq!(config.pin("filezilla"), None);
+        let pin = |name: &str| {
+            config
+                .pins
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(pin("missioncenter"), Some("1.2.0"));
+        assert_eq!(pin("processing"), Some("4.5.8"));
+        assert_eq!(pin("filezilla"), None);
     }
 
     #[test]
@@ -453,13 +469,13 @@ processing = "4.5.8"
 
     #[test]
     fn ignore_matches_paths_and_basenames() {
-        let config = Config {
+        let policy = crate::profile::Policy {
             ignore: vec!["/opt/tor-browser".to_string(), "kubectl".to_string()],
-            pins: vec![],
+            ..Default::default()
         };
-        assert!(config.is_ignored(Path::new("/opt/tor-browser"), "tor-browser"));
-        assert!(config.is_ignored(Path::new("/home/x/.local/bin/kubectl"), "kubectl"));
-        assert!(!config.is_ignored(Path::new("/opt/other"), "other"));
-        assert!(config.is_ignored(Path::new("/opt/kubectl"), "kubectl2"));
+        assert!(policy.is_ignored(Path::new("/opt/tor-browser"), "tor-browser"));
+        assert!(policy.is_ignored(Path::new("/home/x/.local/bin/kubectl"), "kubectl"));
+        assert!(!policy.is_ignored(Path::new("/opt/other"), "other"));
+        assert!(policy.is_ignored(Path::new("/opt/kubectl"), "kubectl2"));
     }
 }

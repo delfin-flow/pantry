@@ -438,3 +438,80 @@ fn config_test_fresh_and_open_work_with_a_temp_home() {
     assert_eq!(missing.status.code(), Some(2));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn profile_list_show_test_apply_and_status_with_a_temp_home() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = temp_dir("profile-cmd");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".config/pantry/profiles")).unwrap();
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log = dir.join("soar.log");
+    let soar = bin.join("soar");
+    fs::write(
+        &soar,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\n  repo) echo '{{\"items\":[{{\"name\":\"soarpkgs\"}},{{\"name\":\"pantry\"}},{{\"name\":\"acme-work\"}}]}}' ;;\n  query) echo '{{\"items\":[{{\"name\":\"filezilla\",\"repo\":\"pantry\",\"version\":\"20261220-013431\"}},{{\"name\":\"filezilla\",\"repo\":\"acme-work\",\"version\":\"20261220-013431\"}}]}}' ;;\n  info) echo '{{\"items\":[]}}' ;;\n  install) echo \"$@\" >> \"{}\"; exit 0 ;;\n  *) exit 0 ;;\nesac\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&soar, fs::Permissions::from_mode(0o755)).unwrap();
+
+    fs::write(
+        home.join(".config/pantry/profiles/acme.toml"),
+        "version = \"3\"\n[channels]\nsoar = [\"acme-work\"]\n[pin]\nfilezilla = \"20261220-013431\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[profile]\nactive = [\"acme\"]\n",
+    )
+    .unwrap();
+
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let log_str = log.to_str().unwrap().to_string();
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+        ("PATH", path.as_str()),
+        ("SOAR_LOG", log_str.as_str()),
+    ];
+
+    let list = run(&["profile", "list"], &envs);
+    assert!(list.status.success(), "{}", stderr(&list));
+    assert!(stdout(&list).contains("acme"), "{}", stdout(&list));
+    assert!(stdout(&list).contains("active #1"), "{}", stdout(&list));
+
+    let show = run(&["profile", "show", "acme"], &envs);
+    assert!(show.status.success(), "{}", stderr(&show));
+    assert!(stdout(&show).contains("filezilla = 20261220-013431"), "{}", stdout(&show));
+    assert!(stdout(&show).contains("soar acme-work — configured"), "{}", stdout(&show));
+
+    let test = run(&["profile", "test", "acme"], &envs);
+    assert!(test.status.success(), "{}", stderr(&test));
+    assert!(stdout(&test).starts_with("profile ok: acme"), "{}", stdout(&test));
+
+    let dry = run(&["profile", "apply", "acme", "--dry-run"], &envs);
+    assert!(dry.status.success(), "{}", stderr(&dry));
+    let text = stdout(&dry);
+    assert!(text.contains("soar install filezilla@20261220-013431:acme-work"), "{text}");
+    assert!(!log.exists(), "dry-run must not call soar install");
+
+    let live = run(&["profile", "apply", "acme"], &envs);
+    assert!(live.status.success(), "stderr: {}", stderr(&live));
+    let calls = fs::read_to_string(&log).unwrap();
+    assert!(calls.contains("install -y filezilla@20261220-013431:acme-work"), "{calls}");
+
+    let status = run(&["status"], &envs);
+    assert!(
+        stdout(&status).contains("Profile (acme)"),
+        "{}",
+        stdout(&status)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

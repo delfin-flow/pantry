@@ -49,7 +49,9 @@ report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
 revertible), `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
 only) and `audit` (read-only survey of software not managed by any channel, with migration
 commands, request links and `~/.config/pantry/config.toml` ignore/pin entries), `config`
-(`test` / `fresh` / `open` the hand-edited config). All nine
+(`test` / `fresh` / `open` the hand-edited config) and `profile`
+(`list`/`show`/`test`/`apply` shared app-version policies — company profiles, signed by
+the channel that ships them). All nine
 bootstrap stories are done; see the roadmap
 for the work order and the architecture review (`docs/architecture-review.md`) for open
 follow-ups.

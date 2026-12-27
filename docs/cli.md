@@ -36,6 +36,16 @@ conventions research in the text workspace; applied here).
   the channel has it, otherwise reported missing). `--verbose` adds candidates tried,
   matched package/versions/repos, the wrong-match issue link and the full request URL.
   `install.sh` runs it as its last step.
+- **Profiles:** `pantry profile list | show <id> | test <id> | apply <id> [--dry-run]` —
+  shared TOML policy files (`[pin]`, `[channels] soar/feeds`, `[audit] ignore`, optional
+  `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
+  (`~/.local/share/soar/packages/*/share/pantry/profiles/` — the channel's signed metadata
+  is the signature). Active selection: host config `[profile] active = [...]`, later
+  entries win; host `[pin]`/`[audit] ignore` win over every profile. Precedence: profile
+  channels (later wins) > other Soar repos (later wins) > `pantry` default channel > apt.
+  `apply` prints a plan and delegates Soar installs (`soar install <pkg>@<version>:<repo>`);
+  apt is printed as a manual `sudo apt-get install <pkg>=<version>`. `status` shows the
+  active profile's pin states; `audit` uses the effective ignore/pin policy.
 - **Config commands:** `pantry config test` validates `~/.config/pantry/config.toml` and
   prints the path + counts; `pantry config fresh [--force]` writes the example config
   (refuses an existing file unless `--force`, which keeps it as `config.toml.bak`);

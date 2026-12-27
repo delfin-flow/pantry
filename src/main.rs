@@ -1,8 +1,10 @@
 mod audit;
 mod config;
 mod feeds;
+mod jsonlite;
 mod path;
 mod pgp;
+mod profile;
 mod selfupdate;
 mod status;
 mod upgrade;
@@ -26,6 +28,8 @@ Usage:
   pantry audit [--verbose]
                                    Read-only survey: software not managed by any channel
   pantry config <test|fresh|open>  Check, reset or open ~/.config/pantry/config.toml
+  pantry profile <list|show|test|apply>
+                                   Shared app/version profiles: list, inspect, apply
   pantry --version                 Print version
   pantry --help                    Print this help
 
@@ -76,6 +80,27 @@ Usage:
 
 Options:
   --dry-run      print what would be deleted without deleting anything
+";
+
+const HELP_PROFILE: &str = "\
+pantry profile — shared app/version profiles (company or team policy)
+
+Usage:
+  pantry profile <list|show|test|apply>
+  pantry profile list                       discovered profiles and which are active
+  pantry profile show <id>                  profile content and channel availability
+  pantry profile test <id>                  validate a profile file
+  pantry profile apply <id> [--dry-run]     check pins against installed state and delegate:
+                                            `soar install <pkg>@<version>:<repo>`; apt is
+                                            printed as a manual command
+
+Profiles live in ~/.config/pantry/profiles/<id>.toml or come installed by a Soar channel
+package (share/pantry/profiles/<id>.toml — the channel's signed metadata is the signature).
+Select active profiles in ~/.config/pantry/config.toml:
+  [profile]
+  active = [\"base\", \"acme\"]      # later entries win on conflicts
+Precedence: profile channels (later wins) > other Soar repos (later wins) > pantry default
+channel > apt. Host [pin] entries win over every profile.
 ";
 
 const HELP_CONFIG: &str = "\
@@ -224,6 +249,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
         "upgrade" => Ok(upgrade::command(&args[1..])),
         "audit" => Ok(audit::command(&args[1..])),
         "config" => Ok(config::command(&args[1..])),
+        "profile" => Ok(profile::command(&args[1..])),
         "--version" | "-V" => {
             println!("pantry {VERSION}");
             Ok(ExitCode::SUCCESS)
@@ -238,7 +264,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
                 message.push_str(&format!("\nhint: did you mean '{suggestion}'?"));
             }
             message.push_str(
-                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|audit|config>",
+                "\nhint: run 'pantry --help' for the commands\nusage: pantry <status|feeds|upgrade|audit|config|profile>",
             );
             Err(message)
         }
@@ -247,7 +273,7 @@ fn dispatch(args: &[String]) -> Result<ExitCode, String> {
 
 /// The nearest top-level command within edit distance 2, for a "did you mean" hint.
 fn closest_command(input: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 5] = ["status", "feeds", "upgrade", "audit", "config"];
+    const COMMANDS: [&str; 6] = ["status", "feeds", "upgrade", "audit", "config", "profile"];
     COMMANDS
         .iter()
         .map(|candidate| (*candidate, edit_distance(input, candidate)))

@@ -11,7 +11,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use crate::config::Config;
+use crate::profile::Policy;
+use crate::jsonlite::{json_items, json_string_field};
 
 const REPO: &str = "delfin-flow/pantry";
 
@@ -317,72 +318,6 @@ fn run_soar_query(candidate: &str) -> Option<SoarMatch> {
     })
 }
 
-/// The objects inside the top-level `"items":[...]` array of `soar query -j` output.
-fn json_items(text: &str) -> Option<Vec<String>> {
-    let start = text.find("\"items\"")?;
-    let rest = &text[start..];
-    let open = rest.find('[')?;
-    let bytes = rest.as_bytes();
-    let mut i = open + 1;
-    let mut items = Vec::new();
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    let mut item_start: Option<usize> = None;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                in_string = false;
-            }
-        } else {
-            match b {
-                b'"' => in_string = true,
-                b'{' => {
-                    if depth == 0 {
-                        item_start = Some(i);
-                    }
-                    depth += 1;
-                }
-                b'}' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        if let Some(s) = item_start.take() {
-                            items.push(rest[s..=i].to_string());
-                        }
-                    }
-                }
-                b']' if depth == 0 => break,
-                _ => {}
-            }
-        }
-        i += 1;
-    }
-    Some(items)
-}
-
-fn json_string_field(item: &str, field: &str) -> Option<String> {
-    let needle = format!("\"{field}\"");
-    let at = item.find(&needle)?;
-    let rest = &item[at + needle.len()..];
-    let rest = rest.trim_start().strip_prefix(':')?.trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut chars = rest.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => out.push(chars.next()?),
-            '"' => return Some(out),
-            other => out.push(other),
-        }
-    }
-    None
-}
-
 fn percent_encode(value: &str) -> String {
     let mut out = String::new();
     for b in value.bytes() {
@@ -448,6 +383,9 @@ fn run(verbose: bool) -> Result<(), String> {
     let home = home()?;
     let config = crate::config::load().map_err(|err| {
         format!("{err}\nhint: run 'pantry config test' or 'pantry config fresh'")
+    })?;
+    let policy = crate::profile::effective(&config).map_err(|err| {
+        format!("{err}\nhint: run 'pantry profile list' or 'pantry profile test <id>'")
     })?;
 
     let mut items = Vec::new();
@@ -671,7 +609,7 @@ fn run(verbose: bool) -> Result<(), String> {
     let mut ignored: Vec<&Item> = Vec::new();
     let mut kept: Vec<Item> = Vec::new();
     for item in &items {
-        if config.is_ignored(&item.path, &item.label) {
+        if policy.is_ignored(&item.path, &item.label) {
             ignored.push(item);
         } else {
             kept.push(item.clone());
@@ -699,6 +637,12 @@ fn run(verbose: bool) -> Result<(), String> {
     // ---- report ----
     println!("pantry audit — software not managed by apt, Soar or pantry feeds");
     println!();
+    for id in &policy.missing {
+        println!("profile: active profile '{id}' not found — run 'pantry profile list'");
+    }
+    if !policy.missing.is_empty() {
+        println!();
+    }
 
     if items.is_empty() {
         println!("nothing unmanaged found");
@@ -723,7 +667,7 @@ fn run(verbose: bool) -> Result<(), String> {
                 } else {
                     format!(" ({})", item.label)
                 };
-                let suggestion = suggestion_for(item, matches[index].as_ref(), &config, soar_present);
+                let suggestion = suggestion_for(item, matches[index].as_ref(), &policy, soar_present);
                 if suggestion.is_empty() {
                     println!("  {shown}{label_note}");
                 } else {
@@ -800,7 +744,7 @@ fn run(verbose: bool) -> Result<(), String> {
 fn suggestion_for(
     item: &Item,
     matched: Option<&SoarMatch>,
-    config: &Config,
+    policy: &Policy,
     soar_present: bool,
 ) -> String {
     if !soar_present {
@@ -808,7 +752,7 @@ fn suggestion_for(
     }
     match matched {
         Some(matched) => {
-            let pin = config.pin(&matched.name);
+            let pin = policy.pin(&matched.name);
             match pin {
                 Some(version) if matched.versions.iter().any(|v| v == version) => {
                     format!("available: soar install {}@{version}", matched.name)
@@ -854,6 +798,7 @@ fn count_snap_apps() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jsonlite::{json_items, json_string_field};
 
     #[test]
     fn candidates_strip_version_and_arch_noise() {
@@ -909,27 +854,27 @@ mod tests {
             repos: vec!["pantry".to_string()],
             versions: vec!["1.0".to_string(), "2.0".to_string()],
         };
-        let pin_ok = Config {
-            ignore: vec![],
+        let pin_ok = Policy {
             pins: vec![("foo".to_string(), "2.0".to_string())],
+            ..Default::default()
         };
         assert_eq!(
             suggestion_for(&item, Some(&matched), &pin_ok, true),
             "available: soar install foo@2.0"
         );
-        let pin_missing = Config {
-            ignore: vec![],
+        let pin_missing = Policy {
             pins: vec![("foo".to_string(), "3.0".to_string())],
+            ..Default::default()
         };
         let text = suggestion_for(&item, Some(&matched), &pin_missing, true);
         assert!(text.starts_with("available: soar install foo · pin 3.0 not in channel"));
         assert_eq!(
-            suggestion_for(&item, Some(&matched), &Config::default(), true),
+            suggestion_for(&item, Some(&matched), &Policy::default(), true),
             "available: soar install foo"
         );
-        assert!(suggestion_for(&item, None, &Config::default(), true)
+        assert!(suggestion_for(&item, None, &Policy::default(), true)
             .starts_with("no recipe — request it: https://github.com/delfin-flow/pantry/issues/new?template=package-request.yml&title="));
-        assert_eq!(suggestion_for(&item, Some(&matched), &Config::default(), false), "");
+        assert_eq!(suggestion_for(&item, Some(&matched), &Policy::default(), false), "");
     }
 
     #[test]

@@ -34,6 +34,11 @@ pub fn run() -> ExitCode {
     feeds_section();
     println!();
 
+    profile_section();
+    if profile_configured() {
+        println!();
+    }
+
     setup_section();
 
     if healthy {
@@ -227,6 +232,45 @@ fn feeds_section() {
     println!("  managed: {}", state.managed.len());
     if !state.managed.is_empty() {
         println!("  managed sources: {}", join_names(&state.managed));
+    }
+}
+
+fn profile_configured() -> bool {
+    crate::config::load()
+        .map(|config| !config.active_profiles.is_empty())
+        .unwrap_or(false)
+}
+
+fn profile_section() {
+    let config = match crate::config::load() {
+        Ok(config) => config,
+        Err(err) => {
+            println!("Profile");
+            println!("  unavailable ({err})");
+            return;
+        }
+    };
+    if config.active_profiles.is_empty() {
+        return;
+    }
+    let policy = match crate::profile::effective(&config) {
+        Ok(policy) => policy,
+        Err(err) => {
+            println!("Profile ({})", config.active_profiles.join(", "));
+            println!("  unavailable ({err})");
+            return;
+        }
+    };
+    println!("Profile ({})", config.active_profiles.join(", "));
+    for id in &policy.missing {
+        println!("  missing profile: {id} — run 'pantry profile list'");
+    }
+    if policy.pins.is_empty() {
+        println!("  no pins");
+        return;
+    }
+    for status in crate::profile::evaluate(&policy.pins, &policy) {
+        println!("  {}", crate::profile::plan_line(&status));
     }
 }
 

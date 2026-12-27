@@ -16,3 +16,4 @@ the line, open the entry only when it matters.
 | 0009 | 2026-12-27 | installer owns the PATH blocks and the soar dependency notice; `pantry setup` removed (supersedes that part of 0008) | current |
 | 0010 | 2026-12-27 | `pantry audit` — read-only offline survey of unmanaged software; suggestions via `soar query` (migration command or request issue link); hand-edited `~/.config/pantry/config.toml` (`[audit] ignore`, `[pin]`); installer runs it last | current |
 | 0011 | 2026-12-27 | **pantry manages end apps/tools only — never libraries or dependency trees** (no dependency graph, no transitive resolution, no library lockfile) | current |
+| 0012 | 2026-12-27 | Profiles — shared app/version policies (`~/.config/pantry/profiles/` or channel-installed `share/pantry/profiles/`; signing = the channel's own); precedence later-wins: profile channels > other soar repos > pantry > apt; `pantry profile list|show|test|apply`; host config `[profile] active` | current |

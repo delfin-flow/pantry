@@ -1,0 +1,930 @@
+//! Profiles — shared, versioned app policies (company/team) consumed by pantry.
+//!
+//! A profile is a TOML file `<id>.toml` found in two places:
+//!
+//! - `~/.config/pantry/profiles/` — local: hand-placed, config management, a git checkout;
+//! - `~/.local/share/soar/packages/*/share/pantry/profiles/` — **installed by a Soar
+//!   channel package**: the cheapest signing is the channel's own — Soar verifies the
+//!   minisign-signed metadata and the artifact hash when it installs the package, so
+//!   pantry needs no crypto and no keys of its own.
+//!
+//! Format:
+//!
+//! ```toml
+//! version = "3"                       # optional revision label
+//! [channels]
+//! soar  = ["acme-work"]               # Soar repositories the profile requires (later wins)
+//! feeds = ["acme-tools"]              # pantry feed ids the profile requires
+//! [pin]
+//! missioncenter = "1.2.0"             # desired version of an end app (never a library)
+//! [audit]
+//! ignore = ["~/.local/bin/pi"]
+//! ```
+//!
+//! Selection: host config `[profile] active = ["base", "acme"]` — later entries win on
+//! conflicts; the host config's own `[pin]` / `[audit] ignore` win over every profile.
+//!
+//! Source precedence ("anything added later wins"): profile channels (later in the list
+//! wins) > other configured Soar repositories (later in `soar repo list` wins) > the
+//! `pantry` default channel > apt (apt only when Soar has nothing at the desired version).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use crate::config::{entry_matches, parse_string_array, parse_string_value, Config};
+use crate::jsonlite::{json_items, json_string_field};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: String,
+    pub path: PathBuf,
+    /// Found under a Soar package (`share/pantry/profiles/`) rather than the local dir.
+    pub installed: bool,
+    pub version: Option<String>,
+    pub pins: Vec<(String, String)>,
+    pub soar_channels: Vec<String>,
+    pub feeds: Vec<String>,
+    pub ignore: Vec<String>,
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+}
+
+/// `~/.config/pantry/profiles` (or `$XDG_CONFIG_HOME/pantry/profiles`).
+pub fn profiles_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(dir).join("pantry").join("profiles"));
+    }
+    home().map(|home| home.join(".config").join("pantry").join("profiles"))
+}
+
+fn soar_packages_dir() -> Option<PathBuf> {
+    home().map(|home| home.join(".local/share/soar/packages"))
+}
+
+fn parse_profile(path: &Path, text: &str, installed: bool) -> Result<Profile, String> {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_string();
+    let mut profile = Profile {
+        id: stem.clone(),
+        path: path.to_path_buf(),
+        installed,
+        version: None,
+        pins: Vec::new(),
+        soar_channels: Vec::new(),
+        feeds: Vec::new(),
+        ignore: Vec::new(),
+    };
+    let mut declared_id: Option<String> = None;
+    let mut section = String::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let at = |err: String| format!("line {}: {err}", index + 1);
+        if let Some(rest) = line.strip_prefix('[') {
+            let Some(name) = rest.strip_suffix(']') else {
+                return Err(at("unterminated section header".to_string()));
+            };
+            section = name.trim().to_string();
+            if !matches!(section.as_str(), "pin" | "channels" | "audit") {
+                return Err(at(format!("unknown section [{section}]")));
+            }
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(at("expected `key = value`".to_string()));
+        };
+        let key = key.trim();
+        let value = value.trim();
+        match section.as_str() {
+            "" => match key {
+                "id" => declared_id = Some(parse_string_value(value).map_err(at)?),
+                "version" => profile.version = Some(parse_string_value(value).map_err(at)?),
+                other => return Err(at(format!("unknown key `{other}` outside a section"))),
+            },
+            "pin" => {
+                let version = parse_string_value(value).map_err(at)?;
+                if key.is_empty() || version.is_empty() {
+                    return Err(at("a pin needs a package name and a version".to_string()));
+                }
+                profile.pins.push((key.to_string(), version));
+            }
+            "channels" => match key {
+                "soar" => profile.soar_channels = parse_string_array(value).map_err(at)?,
+                "feeds" => profile.feeds = parse_string_array(value).map_err(at)?,
+                other => return Err(at(format!("unknown key `{other}` in [channels]"))),
+            },
+            "audit" => {
+                if key != "ignore" {
+                    return Err(at(format!("unknown key `{key}` in [audit]")));
+                }
+                profile.ignore = parse_string_array(value).map_err(at)?;
+            }
+            _ => return Err(at(format!("key `{key}` outside a section"))),
+        }
+    }
+    if let Some(id) = declared_id {
+        if id != stem {
+            return Err(format!(
+                "profile id `{id}` does not match the filename stem `{stem}`"
+            ));
+        }
+        profile.id = id;
+    }
+    Ok(profile)
+}
+
+fn collect_dir(
+    dir: &Path,
+    installed: bool,
+    out: &mut BTreeMap<String, Profile>,
+) -> Result<(), String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(format!("cannot read {}: {err}", dir.display())),
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("toml"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let text =
+            fs::read_to_string(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+        let profile =
+            parse_profile(&path, &text, installed).map_err(|err| format!("{}: {err}", path.display()))?;
+        // a local profile shadows an installed one with the same id
+        if !installed || !out.contains_key(&profile.id) {
+            out.insert(profile.id.clone(), profile);
+        }
+    }
+    Ok(())
+}
+
+/// All discovered profiles: local dir first-class, installed channel profile packages
+/// shadowed by local files with the same id.
+pub fn load_all() -> Result<Vec<Profile>, String> {
+    let mut map: BTreeMap<String, Profile> = BTreeMap::new();
+    if let Some(packages) = soar_packages_dir() {
+        if let Ok(entries) = fs::read_dir(&packages) {
+            let mut dirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.is_dir())
+                .collect();
+            dirs.sort();
+            for dir in dirs {
+                collect_dir(&dir.join("share/pantry/profiles"), true, &mut map)?;
+            }
+        }
+    }
+    if let Some(dir) = profiles_dir() {
+        collect_dir(&dir, false, &mut map)?;
+    }
+    Ok(map.into_values().collect())
+}
+
+pub fn find(id: &str) -> Result<Option<Profile>, String> {
+    Ok(load_all()?.into_iter().find(|profile| profile.id == id))
+}
+
+/// The merged policy of the host config + its active profiles.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Policy {
+    pub active: Vec<String>,
+    pub missing: Vec<String>,
+    pub pins: Vec<(String, String)>,
+    pub ignore: Vec<String>,
+    pub soar_channels: Vec<String>,
+    pub feeds: Vec<String>,
+}
+
+pub fn effective(config: &Config) -> Result<Policy, String> {
+    let all = load_all()?;
+    let mut policy = Policy {
+        active: config.active_profiles.clone(),
+        ..Default::default()
+    };
+    for id in &config.active_profiles {
+        match all.iter().find(|profile| &profile.id == id) {
+            None => policy.missing.push(id.clone()),
+            Some(profile) => {
+                for (pkg, version) in &profile.pins {
+                    policy.pins.retain(|(name, _)| name != pkg);
+                    policy.pins.push((pkg.clone(), version.clone()));
+                }
+                for entry in &profile.ignore {
+                    if !policy.ignore.contains(entry) {
+                        policy.ignore.push(entry.clone());
+                    }
+                }
+                for channel in &profile.soar_channels {
+                    policy.soar_channels.retain(|c| c != channel);
+                    policy.soar_channels.push(channel.clone());
+                }
+                for feed in &profile.feeds {
+                    if !policy.feeds.contains(feed) {
+                        policy.feeds.push(feed.clone());
+                    }
+                }
+            }
+        }
+    }
+    // the host config is the most local layer: it wins over every profile
+    for (pkg, version) in &config.pins {
+        policy.pins.retain(|(name, _)| name != pkg);
+        policy.pins.push((pkg.clone(), version.clone()));
+    }
+    for entry in &config.ignore {
+        if !policy.ignore.contains(entry) {
+            policy.ignore.push(entry.clone());
+        }
+    }
+    Ok(policy)
+}
+
+impl Policy {
+    pub fn pin(&self, package: &str) -> Option<&str> {
+        self.pins
+            .iter()
+            .find(|(name, _)| name == package)
+            .map(|(_, version)| version.as_str())
+    }
+
+    pub fn is_ignored(&self, path: &Path, name: &str) -> bool {
+        self.ignore
+            .iter()
+            .any(|entry| entry_matches(entry, path, name))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoarItem {
+    pub name: String,
+    pub repo: String,
+    pub version: String,
+}
+
+fn parse_items(text: &str) -> Vec<SoarItem> {
+    let Some(blocks) = json_items(text) else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    for block in blocks {
+        let (Some(name), Some(repo), Some(version)) = (
+            json_string_field(&block, "name"),
+            json_string_field(&block, "repo"),
+            json_string_field(&block, "version"),
+        ) else {
+            continue;
+        };
+        items.push(SoarItem {
+            name,
+            repo,
+            version,
+        });
+    }
+    items
+}
+
+fn run_capture(program: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(program).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+pub fn soar_query(package: &str) -> Option<Vec<SoarItem>> {
+    let text = run_capture("soar", &["query", package, "-j"])?;
+    Some(parse_items(&text))
+}
+
+pub fn soar_installed() -> Option<Vec<SoarItem>> {
+    let text = run_capture("soar", &["info", "-j"])?;
+    Some(parse_items(&text))
+}
+
+pub fn soar_repos() -> Option<Vec<String>> {
+    let text = run_capture("soar", &["repo", "list", "-j"])?;
+    let blocks = json_items(&text)?;
+    Some(
+        blocks
+            .iter()
+            .filter_map(|block| json_string_field(block, "name"))
+            .collect(),
+    )
+}
+
+fn dpkg_version(package: &str) -> Option<String> {
+    let out = Command::new("dpkg-query")
+        .args(["-W", "-f=${Version}", package])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!version.is_empty()).then_some(version)
+}
+
+fn apt_has_version(package: &str, version: &str) -> bool {
+    let Ok(out) = Command::new("apt-cache").args(["policy", package]).output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(candidate) = trimmed.strip_prefix("Candidate:") {
+            if candidate.trim() == version {
+                return true;
+            }
+            continue;
+        }
+        let first = trimmed
+            .trim_start_matches('*')
+            .trim_start();
+        let token = first.split_whitespace().next().unwrap_or("");
+        if token == version {
+            return true;
+        }
+    }
+    false
+}
+
+/// The precedence key of a repository (smaller = higher priority): profile channels (later
+/// in the list wins) > other configured repos (later in `soar repo list` wins) > `pantry`.
+pub fn rank_key(repo: &str, profile_channels: &[String], configured: &[String]) -> (u8, i64) {
+    if let Some(index) = profile_channels.iter().position(|c| c == repo) {
+        return (0, -(index as i64));
+    }
+    if repo == "pantry" {
+        return (2, 0);
+    }
+    if let Some(index) = configured.iter().position(|c| c == repo) {
+        return (1, -(index as i64));
+    }
+    (3, 0)
+}
+
+pub fn best_soar_item<'a>(
+    items: &'a [SoarItem],
+    package: &str,
+    desired: &str,
+    policy: &Policy,
+    configured: &[String],
+) -> Option<&'a SoarItem> {
+    let mut candidates: Vec<&SoarItem> = items
+        .iter()
+        .filter(|item| item.name.eq_ignore_ascii_case(package) && item.version == desired)
+        .collect();
+    candidates.sort_by_key(|item| rank_key(&item.repo, &policy.soar_channels, configured));
+    candidates.into_iter().next()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PinAction {
+    Ok(&'static str),
+    SoarInstall(String),
+    AptInstall(String),
+    Unavailable(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinStatus {
+    pub package: String,
+    pub desired: String,
+    pub installed: Option<(String, &'static str)>,
+    pub action: PinAction,
+}
+
+/// Evaluate pins (desired versions) against installed state and the channels.
+pub fn evaluate(pins: &[(String, String)], policy: &Policy) -> Vec<PinStatus> {
+    let configured = soar_repos().unwrap_or_default();
+    let installed_soar = soar_installed();
+    let mut queries: BTreeMap<String, Vec<SoarItem>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for (package, desired) in pins {
+        let soar_version = installed_soar.as_ref().and_then(|items| {
+            items
+                .iter()
+                .find(|item| item.name.eq_ignore_ascii_case(package))
+                .map(|item| item.version.clone())
+        });
+        let apt_version = dpkg_version(package);
+        let installed = soar_version
+            .clone()
+            .map(|version| (version, "soar"))
+            .or_else(|| apt_version.clone().map(|version| (version, "apt")));
+        if soar_version.as_deref() == Some(desired.as_str()) {
+            out.push(PinStatus {
+                package: package.clone(),
+                desired: desired.clone(),
+                installed,
+                action: PinAction::Ok("soar"),
+            });
+            continue;
+        }
+        if apt_version.as_deref() == Some(desired.as_str()) {
+            out.push(PinStatus {
+                package: package.clone(),
+                desired: desired.clone(),
+                installed,
+                action: PinAction::Ok("apt"),
+            });
+            continue;
+        }
+        let items = queries
+            .entry(package.clone())
+            .or_insert_with(|| soar_query(package).unwrap_or_default());
+        let action = match best_soar_item(items, package, desired, policy, &configured) {
+            Some(item) => PinAction::SoarInstall(format!(
+                "soar install {}@{}:{}",
+                package, desired, item.repo
+            )),
+            None if apt_has_version(package, desired) => {
+                PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
+            }
+            None => {
+                let mut versions: Vec<String> = items
+                    .iter()
+                    .filter(|item| item.name.eq_ignore_ascii_case(package))
+                    .map(|item| item.version.clone())
+                    .collect();
+                versions.sort();
+                versions.dedup();
+                if versions.is_empty() {
+                    if installed_soar.is_none() {
+                        PinAction::Unavailable(
+                            "not in apt, and soar is not on PATH (release-asset channels not checked)"
+                                .to_string(),
+                        )
+                    } else {
+                        PinAction::Unavailable("not in any Soar channel or apt".to_string())
+                    }
+                } else {
+                    PinAction::Unavailable(format!(
+                        "version {desired} not in any channel (has {})",
+                        versions.join(", ")
+                    ))
+                }
+            }
+        };
+        out.push(PinStatus {
+            package: package.clone(),
+            desired: desired.clone(),
+            installed,
+            action,
+        });
+    }
+    out
+}
+
+fn installed_summary(status: &PinStatus) -> String {
+    match &status.installed {
+        Some((version, via)) => format!("installed {version} ({via})"),
+        None => "not installed".to_string(),
+    }
+}
+
+pub fn plan_line(status: &PinStatus) -> String {
+    match &status.action {
+        PinAction::Ok(via) => format!(
+            "{} {} — ok (installed {}, {via})",
+            status.package,
+            status.desired,
+            status.desired
+        ),
+        PinAction::SoarInstall(spec) => format!(
+            "{} {} — {} → {spec}",
+            status.package,
+            status.desired,
+            installed_summary(status)
+        ),
+        PinAction::AptInstall(command) => format!(
+            "{} {} — {} → apt: {command}",
+            status.package,
+            status.desired,
+            installed_summary(status)
+        ),
+        PinAction::Unavailable(reason) => format!(
+            "{} {} — {} — unavailable: {reason}",
+            status.package,
+            status.desired,
+            installed_summary(status)
+        ),
+    }
+}
+
+fn channel_checks(profile: &Profile) -> Vec<String> {
+    let configured = soar_repos().unwrap_or_default();
+    let feed_ids: Vec<String> = crate::feeds::load_definitions()
+        .map(|defs| defs.into_iter().map(|d| d.id).collect())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for channel in &profile.soar_channels {
+        if configured.contains(channel) {
+            out.push(format!("  soar {channel} — configured"));
+        } else {
+            out.push(format!(
+                "  soar {channel} — NOT configured in soar (soar repo add …; then soar sync)"
+            ));
+        }
+    }
+    for feed in &profile.feeds {
+        if feed_ids.contains(feed) {
+            out.push(format!("  feeds {feed} — declared"));
+        } else {
+            out.push(format!(
+                "  feeds {feed} — NOT a declared feed (pantry feeds audit for the declared ids)"
+            ));
+        }
+    }
+    out
+}
+
+/// `pantry profile <list|show|test|apply>`.
+pub fn command(args: &[String]) -> ExitCode {
+    let Some(action) = args.first().map(String::as_str) else {
+        eprintln!("error: missing profile action");
+        eprintln!("hint: run 'pantry profile --help'");
+        eprintln!("usage: pantry profile <list|show|test|apply>");
+        return ExitCode::from(2);
+    };
+    if crate::help_requested(args) {
+        print!("{}", crate::HELP_PROFILE);
+        return ExitCode::SUCCESS;
+    }
+    let rest = &args[1..];
+    let config = match crate::config::load() {
+        Ok(config) => config,
+        Err(err) => {
+            eprintln!("error: {err}");
+            eprintln!("hint: run 'pantry config test' or 'pantry config fresh'");
+            return ExitCode::from(1);
+        }
+    };
+    match action {
+        "list" => list(&config),
+        "show" => show(rest, &config),
+        "test" => test(rest),
+        "apply" => apply(rest, &config),
+        other => {
+            eprintln!("error: unknown profile action '{other}'");
+            eprintln!("hint: run 'pantry profile --help'");
+            eprintln!("usage: pantry profile <list|show|test|apply>");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn list(config: &Config) -> ExitCode {
+    let profiles = match load_all() {
+        Ok(profiles) => profiles,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    if profiles.is_empty() {
+        println!("no profiles found");
+        if let Some(dir) = profiles_dir() {
+            println!("place <id>.toml in {} (or install a channel package that carries one)", dir.display());
+        }
+        return ExitCode::SUCCESS;
+    }
+    println!("Profiles ({})", profiles.len());
+    for profile in &profiles {
+        let active = config
+            .active_profiles
+            .iter()
+            .position(|id| id == &profile.id)
+            .map(|index| format!("active #{}", index + 1))
+            .unwrap_or_else(|| "—".to_string());
+        let mut extras: Vec<String> = Vec::new();
+        extras.push(format!("{} pin(s)", profile.pins.len()));
+        if !profile.soar_channels.is_empty() {
+            extras.push(format!("soar {}", profile.soar_channels.join(", ")));
+        }
+        if !profile.feeds.is_empty() {
+            extras.push(format!("feeds {}", profile.feeds.join(", ")));
+        }
+        if profile.installed {
+            extras.push("installed channel profile".to_string());
+        }
+        println!(
+            "  {:<12} {:<10} {} · {}",
+            profile.id,
+            active,
+            extras.join(" · "),
+            profile.path.display()
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn show(rest: &[String], config: &Config) -> ExitCode {
+    let Some(id) = rest.iter().find(|a| !a.starts_with('-')).map(|s| s.as_str()) else {
+        eprintln!("error: missing profile id");
+        eprintln!("usage: pantry profile show <id>");
+        return ExitCode::from(2);
+    };
+    let profile = match find(id) {
+        Ok(Some(profile)) => profile,
+        Ok(None) => {
+            eprintln!("error: profile '{id}' not found");
+            eprintln!("hint: run 'pantry profile list'");
+            return ExitCode::from(1);
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let position = config.active_profiles.iter().position(|p| p == &profile.id);
+    println!(
+        "profile {} ({}) — {}{}",
+        profile.id,
+        profile.version.as_deref().unwrap_or("no version"),
+        profile.path.display(),
+        if profile.installed { " (installed channel profile)" } else { "" }
+    );
+    println!(
+        "  active: {}",
+        position
+            .map(|i| format!("yes (#{} of {})", i + 1, config.active_profiles.len()))
+            .unwrap_or_else(|| "no".to_string())
+    );
+    if profile.pins.is_empty() {
+        println!("  pins: none");
+    } else {
+        println!("  pins ({}):", profile.pins.len());
+        for (pkg, version) in &profile.pins {
+            println!("    {pkg} = {version}");
+        }
+    }
+    let checks = channel_checks(&profile);
+    if !checks.is_empty() {
+        println!("  channels:");
+        for line in checks {
+            println!("{line}");
+        }
+    }
+    if !profile.ignore.is_empty() {
+        println!("  audit ignore: {}", profile.ignore.join(", "));
+    }
+    ExitCode::SUCCESS
+}
+
+fn test(rest: &[String]) -> ExitCode {
+    let Some(id) = rest.iter().find(|a| !a.starts_with('-')).map(|s| s.as_str()) else {
+        eprintln!("error: missing profile id");
+        eprintln!("usage: pantry profile test <id>");
+        return ExitCode::from(2);
+    };
+    match find(id) {
+        Ok(Some(profile)) => {
+            println!(
+                "profile ok: {} ({} pin(s), {} soar channel(s), {} feed(s), {} ignore)",
+                profile.id,
+                profile.pins.len(),
+                profile.soar_channels.len(),
+                profile.feeds.len(),
+                profile.ignore.len()
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(None) => {
+            eprintln!("error: profile '{id}' not found");
+            eprintln!("hint: run 'pantry profile list'");
+            ExitCode::from(1)
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn apply(rest: &[String], config: &Config) -> ExitCode {
+    let dry_run = rest.iter().any(|a| a == "--dry-run");
+    let Some(id) = rest
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(|s| s.as_str())
+    else {
+        eprintln!("error: missing profile id");
+        eprintln!("usage: pantry profile apply <id> [--dry-run]");
+        return ExitCode::from(2);
+    };
+    let profile = match find(id) {
+        Ok(Some(profile)) => profile,
+        Ok(None) => {
+            eprintln!("error: profile '{id}' not found");
+            eprintln!("hint: run 'pantry profile list'");
+            return ExitCode::from(1);
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let say = |text: String| {
+        if dry_run {
+            println!("{text}");
+        } else {
+            eprintln!("{text}");
+        }
+    };
+    say(format!(
+        "pantry profile apply {}{}",
+        profile.id,
+        if dry_run { " (dry-run)" } else { "" }
+    ));
+    say(String::new());
+    let checks = channel_checks(&profile);
+    if !checks.is_empty() {
+        say("channels".to_string());
+        for line in &checks {
+            say(line.clone());
+        }
+        say(String::new());
+    }
+    // The named profile's pins, with the host config's own pins overriding (host is last).
+    let mut pins = profile.pins.clone();
+    for (pkg, version) in &config.pins {
+        pins.retain(|(name, _)| name != pkg);
+        pins.push((pkg.clone(), version.clone()));
+    }
+    let policy = Policy {
+        active: vec![profile.id.clone()],
+        missing: Vec::new(),
+        pins: pins.clone(),
+        ignore: profile.ignore.clone(),
+        soar_channels: profile.soar_channels.clone(),
+        feeds: profile.feeds.clone(),
+    };
+    let statuses = evaluate(&pins, &policy);
+    say("plan".to_string());
+    let mut ok = 0usize;
+    let mut manual = 0usize;
+    let mut missing = 0usize;
+    let mut failed = 0usize;
+    for status in &statuses {
+        match &status.action {
+            PinAction::Ok(_) => {
+                ok += 1;
+                say(format!("  {}", plan_line(status)));
+            }
+            PinAction::SoarInstall(spec) => {
+                if dry_run {
+                    say(format!("  {}", plan_line(status)));
+                } else {
+                    say(format!("  {}", plan_line(status)));
+                    say(format!("  running: {spec}"));
+                    let spec_arg = spec.strip_prefix("soar install ").unwrap_or(spec);
+                    let outcome = Command::new("soar")
+                        .args(["install", "-y", spec_arg])
+                        .status();
+                    match outcome {
+                        Ok(s) if s.success() => ok += 1,
+                        Ok(s) => {
+                            failed += 1;
+                            say(format!("  result: FAILED ({s})"));
+                        }
+                        Err(err) => {
+                            failed += 1;
+                            say(format!("  result: FAILED ({err})"));
+                        }
+                    }
+                }
+            }
+            PinAction::AptInstall(command) => {
+                manual += 1;
+                say(format!(
+                    "  {} {} — {} — manual (apt): {command}",
+                    status.package,
+                    status.desired,
+                    installed_summary(status)
+                ));
+            }
+            PinAction::Unavailable(reason) => {
+                missing += 1;
+                say(format!("  {} {} — unavailable: {reason}", status.package, status.desired));
+            }
+        }
+    }
+    say(String::new());
+    say("Summary".to_string());
+    say(format!(
+        "  ok: {ok} · manual (apt): {manual} · unavailable: {missing} · failed: {failed}"
+    ));
+    say(format!(
+        "  result: {}",
+        if failed > 0 {
+            "FAILED (a delegate failed)"
+        } else if dry_run {
+            "dry-run (nothing run)"
+        } else if missing > 0 || manual > 0 {
+            "partial (manual / unavailable entries remain)"
+        } else {
+            "ok"
+        }
+    ));
+    if failed > 0 || (!dry_run && (missing > 0 || manual > 0)) {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = r#"
+version = "3"
+
+[channels]
+soar = ["acme-work", "acme-core"]
+feeds = ["acme-tools"]
+
+[pin]
+missioncenter = "1.2.0"
+filezilla = "20261220-013431"
+
+[audit]
+ignore = ["~/.local/bin/pi"]
+"#;
+
+    #[test]
+    fn parses_a_profile() {
+        let profile = parse_profile(Path::new("/x/acme.toml"), FIXTURE, false).unwrap();
+        assert_eq!(profile.id, "acme");
+        assert_eq!(profile.version.as_deref(), Some("3"));
+        assert_eq!(profile.pins.len(), 2);
+        assert_eq!(
+            profile.soar_channels,
+            vec!["acme-work".to_string(), "acme-core".to_string()]
+        );
+        assert_eq!(profile.feeds, vec!["acme-tools".to_string()]);
+        assert_eq!(profile.ignore, vec!["~/.local/bin/pi".to_string()]);
+    }
+
+    #[test]
+    fn rejects_mismatched_id_and_unknown_keys() {
+        let text = "id = \"other\"\n[pin]\nfoo = \"1.0\"\n";
+        assert!(parse_profile(Path::new("/x/acme.toml"), text, false).is_err());
+        let text = "[channel]\nsoar = []\n";
+        assert!(parse_profile(Path::new("/x/acme.toml"), text, false).is_err());
+        let text = "[pin]\nfoo = 1\n";
+        assert!(parse_profile(Path::new("/x/acme.toml"), text, false).is_err());
+    }
+
+    #[test]
+    fn precedence_ranks_profile_channels_then_other_repos_then_pantry() {
+        let profile_channels = vec!["acme-work".to_string(), "acme-core".to_string()];
+        let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
+        let mut repos = vec!["pantry", "soarpkgs", "acme-core", "acme-work"];
+        repos.sort_by_key(|r| rank_key(r, &profile_channels, &configured));
+        // later in the profile channel list wins → acme-core before acme-work
+        assert_eq!(
+            repos,
+            vec!["acme-core", "acme-work", "soarpkgs", "pantry"]
+        );
+    }
+
+    #[test]
+    fn best_item_picks_the_highest_precedence_repo_at_the_desired_version() {
+        let policy = Policy {
+            soar_channels: vec!["acme-core".to_string()],
+            ..Default::default()
+        };
+        let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
+        let items = vec![
+            SoarItem { name: "foo".into(), repo: "pantry".into(), version: "1.0".into() },
+            SoarItem { name: "foo".into(), repo: "soarpkgs".into(), version: "1.0".into() },
+            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "1.0".into() },
+            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "2.0".into() },
+        ];
+        let chosen = best_soar_item(&items, "foo", "1.0", &policy, &configured).unwrap();
+        assert_eq!(chosen.repo, "acme-core");
+        assert_eq!(chosen.version, "1.0");
+        assert!(best_soar_item(&items, "foo", "3.0", &policy, &configured).is_none());
+    }
+}
