@@ -67,6 +67,9 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   audit, `profile show` and `profile apply`.
   v0.6.3: `audit` always lists both `flatpak` and `snap` under `Not supported` (count or
   `not installed`).
+  v0.7.0 (decision 0015): per-package channel lock `[channel] pkg = "<repo>"|"apt"` in host
+  config and profiles — a locked Soar repo has no fallback to other repos or apt; host
+  config overrides profiles and channel overlaps are reported in status/audit/show/apply.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

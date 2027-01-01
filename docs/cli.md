@@ -32,8 +32,10 @@ conventions research in the text workspace; applied here).
   (`soar query`, skipped with a note when soar is not on PATH), dpkg ownership from
   `dpkg-query`. Hand-edited `~/.config/pantry/config.toml`
   (`$XDG_CONFIG_HOME/pantry/config.toml`) holds `[audit] ignore = [...]` (paths or bare
-  names) and `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
-  the channel has it, otherwise reported missing). `--verbose` adds candidates tried,
+  names), `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
+  the channel has it, otherwise reported missing) and `[channel] <package> = "<repo>"` (lock
+  the package to one Soar repository, or `apt`; a locked Soar repo has no fallback — other
+  repos and apt are ignored for that package). `--verbose` adds candidates tried,
   matched package/versions/repos, the wrong-match issue link and the full request URL.
   `install.sh` runs it as its last step. When pins are configured (active profiles and/or
   host `[pin]`) the report also has a `Pinned versions (N)` section: each pinned app's
@@ -41,8 +43,8 @@ conventions research in the text workspace; applied here).
   plus `note: host config overrides profile '<id>' pin …` lines when the host config
   replaces a profile pin with another version.
 - **Profiles:** `pantry profile list | show <id> | test <id> | apply <id> [--dry-run]` —
-  shared TOML policy files (`[pin]`, `[channels] soar/feeds`, `[audit] ignore`, optional
-  `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
+  shared TOML policy files (`[pin]`, `[channel]`, `[channels] soar/feeds`, `[audit] ignore`,
+  optional `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
   (`~/.local/share/soar/packages/*/share/pantry/profiles/` — the channel's signed metadata
   is the signature). Active selection: host config `[profile] active = [...]`, later
   entries win; host `[pin]`/`[audit] ignore` win over every profile. Precedence: profile

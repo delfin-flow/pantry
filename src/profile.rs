@@ -44,6 +44,8 @@ pub struct Profile {
     pub installed: bool,
     pub version: Option<String>,
     pub pins: Vec<(String, String)>,
+    /// Per-package channel locks: package → Soar repository name (or "apt").
+    pub channels: Vec<(String, String)>,
     pub soar_channels: Vec<String>,
     pub feeds: Vec<String>,
     pub ignore: Vec<String>,
@@ -79,6 +81,7 @@ fn parse_profile(path: &Path, text: &str, installed: bool) -> Result<Profile, St
         installed,
         version: None,
         pins: Vec::new(),
+        channels: Vec::new(),
         soar_channels: Vec::new(),
         feeds: Vec::new(),
         ignore: Vec::new(),
@@ -96,7 +99,7 @@ fn parse_profile(path: &Path, text: &str, installed: bool) -> Result<Profile, St
                 return Err(at("unterminated section header".to_string()));
             };
             section = name.trim().to_string();
-            if !matches!(section.as_str(), "pin" | "channels" | "audit") {
+            if !matches!(section.as_str(), "pin" | "channel" | "channels" | "audit") {
                 return Err(at(format!("unknown section [{section}]")));
             }
             continue;
@@ -118,6 +121,13 @@ fn parse_profile(path: &Path, text: &str, installed: bool) -> Result<Profile, St
                     return Err(at("a pin needs a package name and a version".to_string()));
                 }
                 profile.pins.push((key.to_string(), version));
+            }
+            "channel" => {
+                let channel = parse_string_value(value).map_err(at)?;
+                if key.is_empty() || channel.is_empty() {
+                    return Err(at("a channel lock needs a package and a channel".to_string()));
+                }
+                profile.channels.push((key.to_string(), channel));
             }
             "channels" => match key {
                 "soar" => profile.soar_channels = parse_string_array(value).map_err(at)?,
@@ -210,6 +220,15 @@ pub struct PinOverride {
     pub host_version: String,
 }
 
+/// A host-config channel lock that overrides a profile's channel lock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelOverride {
+    pub package: String,
+    pub profile_id: String,
+    pub profile_channel: String,
+    pub host_channel: String,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Policy {
     pub active: Vec<String>,
@@ -218,8 +237,64 @@ pub struct Policy {
     pub ignore: Vec<String>,
     pub soar_channels: Vec<String>,
     pub feeds: Vec<String>,
+    /// Per-package channel locks merged from profiles + host config (host wins).
+    pub channels: Vec<(String, String)>,
     /// Host-config pins that override a profile pin with a different version.
     pub overrides: Vec<PinOverride>,
+    /// Host-config channel locks that override a profile's channel lock.
+    pub channel_overrides: Vec<ChannelOverride>,
+}
+
+/// Merge per-package channel layers (later layers win), then the host config last; host
+/// replacements of a profile's channel are recorded for reporting.
+pub fn merge_channels(
+    layers: &[(&str, &[(String, String)])],
+    host_channels: &[(String, String)],
+) -> (Vec<(String, String)>, Vec<ChannelOverride>) {
+    let mut channels: Vec<(String, String)> = Vec::new();
+    let mut origin: Vec<(String, String, String)> = Vec::new();
+    for (id, layer) in layers {
+        for (pkg, channel) in *layer {
+            channels.retain(|(name, _)| name != pkg);
+            channels.push((pkg.clone(), channel.clone()));
+            origin.retain(|(name, _, _)| name != pkg);
+            origin.push((pkg.clone(), channel.clone(), (*id).to_string()));
+        }
+    }
+    let mut overrides = Vec::new();
+    for (pkg, host_channel) in host_channels {
+        if let Some((_, profile_channel, profile_id)) = origin.iter().find(|(name, _, _)| name == pkg) {
+            if profile_channel != host_channel {
+                overrides.push(ChannelOverride {
+                    package: pkg.clone(),
+                    profile_id: profile_id.clone(),
+                    profile_channel: profile_channel.clone(),
+                    host_channel: host_channel.clone(),
+                });
+            }
+        }
+        channels.retain(|(name, _)| name != pkg);
+        channels.push((pkg.clone(), host_channel.clone()));
+    }
+    (channels, overrides)
+}
+
+/// The human-readable lines for host-over-profile channel overrides.
+pub fn channel_override_lines(overrides: &[ChannelOverride]) -> Vec<String> {
+    overrides
+        .iter()
+        .map(|o| {
+            format!(
+                "host config overrides profile '{}' channel {} {} → {}",
+                o.profile_id, o.package, o.profile_channel, o.host_channel
+            )
+        })
+        .collect()
+}
+
+/// Channel-lock overrides of a single profile against the host config (`profile show`).
+pub fn channel_overrides_for(profile: &Profile, host_channels: &[(String, String)]) -> Vec<ChannelOverride> {
+    merge_channels(&[(&profile.id, &profile.channels)], host_channels).1
 }
 
 /// Merge pin layers (earlier layers are overridden by later ones), then apply the host
@@ -283,11 +358,13 @@ pub fn effective(config: &Config) -> Result<Policy, String> {
         ..Default::default()
     };
     let mut layers: Vec<(&str, &[(String, String)])> = Vec::new();
+    let mut channel_layers: Vec<(&str, &[(String, String)])> = Vec::new();
     for id in &config.active_profiles {
         match all.iter().find(|profile| &profile.id == id) {
             None => policy.missing.push(id.clone()),
             Some(profile) => {
                 layers.push((profile.id.as_str(), profile.pins.as_slice()));
+                channel_layers.push((profile.id.as_str(), profile.channels.as_slice()));
                 for entry in &profile.ignore {
                     if !policy.ignore.contains(entry) {
                         policy.ignore.push(entry.clone());
@@ -310,6 +387,9 @@ pub fn effective(config: &Config) -> Result<Policy, String> {
     let (pins, overrides) = merge_pins(&layers, &config.pins);
     policy.pins = pins;
     policy.overrides = overrides;
+    let (channels, channel_overrides) = merge_channels(&channel_layers, &config.channels);
+    policy.channels = channels;
+    policy.channel_overrides = channel_overrides;
     for entry in &config.ignore {
         if !policy.ignore.contains(entry) {
             policy.ignore.push(entry.clone());
@@ -319,6 +399,14 @@ pub fn effective(config: &Config) -> Result<Policy, String> {
 }
 
 impl Policy {
+    /// The locked channel for `package` (a Soar repository name or "apt"), if any.
+    pub fn channel(&self, package: &str) -> Option<&str> {
+        self.channels
+            .iter()
+            .find(|(name, _)| name == package)
+            .map(|(_, channel)| channel.as_str())
+    }
+
     pub fn pin(&self, package: &str) -> Option<&str> {
         self.pins
             .iter()
@@ -528,39 +616,108 @@ pub fn decide(
         .or_else(|| apt_installed.map(|version| (version.to_string(), "apt")));
     let soar_satisfied = soar_installed.iter().any(|v| v == desired);
     let apt_satisfied = apt_installed == Some(desired);
-    let action = if soar_satisfied {
-        PinAction::Ok("soar")
-    } else if apt_satisfied {
-        PinAction::Ok("apt")
-    } else if let Some(item) = soar_items
-        .and_then(|items| best_soar_item(items, package, desired, policy, configured))
-    {
-        PinAction::SoarInstall(format!("soar install {}@{}:{}", package, desired, item.repo))
-    } else if apt_has {
-        PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
-    } else {
-        let mut versions: Vec<String> = soar_items
-            .unwrap_or(&[])
-            .iter()
-            .filter(|item| item.name.eq_ignore_ascii_case(package))
-            .map(|item| item.version.clone())
-            .collect();
-        versions.sort();
-        versions.dedup();
-        if versions.is_empty() {
-            if soar_items.is_none() {
-                PinAction::Unavailable(
-                    "not in apt, and soar is not on PATH (release-asset channels not checked)"
-                        .to_string(),
-                )
+    let locked = policy.channel(package);
+    let action = match locked {
+        Some("apt") => {
+            if apt_satisfied {
+                PinAction::Ok("apt")
+            } else if apt_has {
+                PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
             } else {
-                PinAction::Unavailable("not in any Soar channel or apt".to_string())
+                PinAction::Unavailable(format!(
+                    "locked to apt, which has no {package} at {desired}"
+                ))
             }
-        } else {
-            PinAction::Unavailable(format!(
-                "version {desired} not in any channel (has {})",
-                versions.join(", ")
-            ))
+        }
+        Some(repo) => {
+            if soar_satisfied {
+                PinAction::Ok("soar")
+            } else {
+                let items = soar_items.unwrap_or(&[]);
+                let in_repo: Vec<&SoarItem> = items
+                    .iter()
+                    .filter(|item| item.name.eq_ignore_ascii_case(package) && item.repo == repo)
+                    .collect();
+                if let Some(item) = in_repo.iter().find(|item| item.version == desired) {
+                    PinAction::SoarInstall(format!(
+                        "soar install {}@{}:{}",
+                        package, desired, item.repo
+                    ))
+                } else if soar_items.is_none() {
+                    PinAction::Unavailable(
+                        "soar is not on PATH (locked channel not checked)".to_string(),
+                    )
+                } else {
+                    let mut versions: Vec<String> =
+                        in_repo.iter().map(|item| item.version.clone()).collect();
+                    versions.sort();
+                    versions.dedup();
+                    if versions.is_empty() {
+                        let mut others: Vec<String> = items
+                            .iter()
+                            .filter(|item| item.name.eq_ignore_ascii_case(package))
+                            .map(|item| item.repo.clone())
+                            .collect();
+                        others.sort();
+                        others.dedup();
+                        if others.is_empty() {
+                            PinAction::Unavailable(format!(
+                                "not in locked channel {repo} (nor any other Soar channel)"
+                            ))
+                        } else {
+                            PinAction::Unavailable(format!(
+                                "not in locked channel {repo} (present in {})",
+                                others.join(", ")
+                            ))
+                        }
+                    } else {
+                        PinAction::Unavailable(format!(
+                            "version {desired} not in locked channel {repo} (has {})",
+                            versions.join(", ")
+                        ))
+                    }
+                }
+            }
+        }
+        None => {
+            if soar_satisfied {
+                PinAction::Ok("soar")
+            } else if apt_satisfied {
+                PinAction::Ok("apt")
+            } else if let Some(item) = soar_items
+                .and_then(|items| best_soar_item(items, package, desired, policy, configured))
+            {
+                PinAction::SoarInstall(format!(
+                    "soar install {}@{}:{}",
+                    package, desired, item.repo
+                ))
+            } else if apt_has {
+                PinAction::AptInstall(format!("sudo apt-get install {}={}", package, desired))
+            } else {
+                let mut versions: Vec<String> = soar_items
+                    .unwrap_or(&[])
+                    .iter()
+                    .filter(|item| item.name.eq_ignore_ascii_case(package))
+                    .map(|item| item.version.clone())
+                    .collect();
+                versions.sort();
+                versions.dedup();
+                if versions.is_empty() {
+                    if soar_items.is_none() {
+                        PinAction::Unavailable(
+                            "not in apt, and soar is not on PATH (release-asset channels not checked)"
+                                .to_string(),
+                        )
+                    } else {
+                        PinAction::Unavailable("not in any Soar channel or apt".to_string())
+                    }
+                } else {
+                    PinAction::Unavailable(format!(
+                        "version {desired} not in any channel (has {})",
+                        versions.join(", ")
+                    ))
+                }
+            }
         }
     };
     // The chosen source shadows the other one; pantry reports the conflict, the owner's
@@ -835,6 +992,12 @@ fn show(rest: &[String], config: &Config) -> ExitCode {
             println!("    {pkg} = {version}");
         }
     }
+    if !profile.channels.is_empty() {
+        println!("  channel locks ({}):", profile.channels.len());
+        for (pkg, channel) in &profile.channels {
+            println!("    {pkg} = {channel}");
+        }
+    }
     let checks = channel_checks(&profile);
     if !checks.is_empty() {
         println!("  channels:");
@@ -846,6 +1009,9 @@ fn show(rest: &[String], config: &Config) -> ExitCode {
         println!("  audit ignore: {}", profile.ignore.join(", "));
     }
     for line in override_lines(&overrides_for(&profile, &config.pins)) {
+        println!("  note: {line}");
+    }
+    for line in channel_override_lines(&channel_overrides_for(&profile, &config.channels)) {
         println!("  note: {line}");
     }
     ExitCode::SUCCESS
@@ -925,8 +1091,10 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
         }
         say(String::new());
     }
-    // The named profile's pins, with the host config's own pins overriding (host is last).
+    // The named profile's pins and channel locks, with the host config overriding (last).
     let (pins, overrides) = merge_pins(&[(&profile.id, &profile.pins)], &config.pins);
+    let (channels, channel_overrides) =
+        merge_channels(&[(&profile.id, &profile.channels)], &config.channels);
     let policy = Policy {
         active: vec![profile.id.clone()],
         missing: Vec::new(),
@@ -934,7 +1102,9 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
         ignore: profile.ignore.clone(),
         soar_channels: profile.soar_channels.clone(),
         feeds: profile.feeds.clone(),
+        channels,
         overrides: Vec::new(),
+        channel_overrides: Vec::new(),
     };
     let statuses = evaluate(&pins, &policy);
     say("plan".to_string());
@@ -983,6 +1153,9 @@ fn apply(rest: &[String], config: &Config) -> ExitCode {
         }
     }
     for line in override_lines(&overrides) {
+        say(format!("  note: {line}"));
+    }
+    for line in channel_override_lines(&channel_overrides) {
         say(format!("  note: {line}"));
     }
     say(String::new());
@@ -1070,6 +1243,87 @@ ignore = ["~/.local/bin/pi"]
             soar_items,
             apt_has,
         }
+    }
+
+    #[test]
+    fn channel_lock_restricts_the_repo_and_blocks_fallback() {
+        let policy = Policy {
+            channels: vec![("foo".to_string(), "acme-core".to_string())],
+            ..Default::default()
+        };
+        let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
+        let items = vec![
+            SoarItem { name: "foo".into(), repo: "soarpkgs".into(), version: "2.0".into() },
+            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "1.0".into() },
+        ];
+        // desired 1.0 exists only in the locked repo → chosen there even though a newer
+        // version exists elsewhere
+        let status = decide("foo", "1.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        assert_eq!(
+            status.action,
+            PinAction::SoarInstall("soar install foo@1.0:acme-core".into())
+        );
+        // desired 2.0 exists only outside the locked repo → unavailable, no fallback
+        let status = decide("foo", "2.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        assert!(matches!(
+            &status.action,
+            PinAction::Unavailable(reason) if reason.contains("not in locked channel acme-core (has 1.0)")
+        ));
+        // apt has no say once a soar channel is locked
+        let status = decide("foo", "2.0", facts(&[], None, Some(&items), true), &policy, &configured);
+        assert!(matches!(status.action, PinAction::Unavailable(_)));
+
+        // lock to apt: uses apt only and ignores the Soar channels
+        let apt_policy = Policy {
+            channels: vec![("foo".to_string(), "apt".to_string())],
+            ..Default::default()
+        };
+        let status = decide("foo", "2.0", facts(&[], None, Some(&items), true), &apt_policy, &configured);
+        assert_eq!(
+            status.action,
+            PinAction::AptInstall("sudo apt-get install foo=2.0".into())
+        );
+        let status = decide("foo", "2.0", facts(&[], Some("2.0"), Some(&items), false), &apt_policy, &configured);
+        assert_eq!(status.action, PinAction::Ok("apt"));
+        let status = decide("foo", "3.0", facts(&[], None, Some(&items), false), &apt_policy, &configured);
+        assert!(matches!(
+            &status.action,
+            PinAction::Unavailable(reason) if reason.contains("locked to apt")
+        ));
+    }
+
+    #[test]
+    fn merge_channels_later_layers_then_host_win_with_override_notes() {
+        let base = vec![("filezilla".to_string(), "acme-core".to_string())];
+        let acme = vec![("filezilla".to_string(), "acme-work".to_string())];
+        let (channels, overrides) = merge_channels(&[("base", &base), ("acme", &acme)], &[]);
+        assert_eq!(channels, vec![("filezilla".to_string(), "acme-work".to_string())]);
+        assert!(overrides.is_empty());
+        let host = vec![("filezilla".to_string(), "pantry".to_string())];
+        let (channels, overrides) = merge_channels(&[("base", &base), ("acme", &acme)], &host);
+        assert_eq!(channels, host);
+        assert_eq!(overrides.len(), 1);
+        assert!(channel_override_lines(&overrides)[0]
+            .contains("host config overrides profile 'acme' channel filezilla acme-work → pantry"));
+        let same = vec![("filezilla".to_string(), "acme-work".to_string())];
+        assert!(merge_channels(&[("base", &base), ("acme", &acme)], &same).1.is_empty());
+    }
+
+    #[test]
+    fn parses_per_package_channel_locks() {
+        let profile = parse_profile(
+            Path::new("/x/acme.toml"),
+            "[channel]\nfilezilla = \"acme-work\"\nfoo = \"apt\"\n",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            profile.channels,
+            vec![
+                ("filezilla".to_string(), "acme-work".to_string()),
+                ("foo".to_string(), "apt".to_string())
+            ]
+        );
     }
 
     #[test]

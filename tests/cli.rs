@@ -534,6 +534,30 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
     let status_text = stdout(&status);
     assert!(status_text.contains("Profile (acme)"), "{status_text}");
     assert!(status_text.contains("shadowed: apt 3.72.1-1"), "{status_text}");
+
+    // A per-package channel lock (host config) forces the repo, and the profile overlap
+    // is reported.
+    fs::write(
+        home.join(".config/pantry/profiles/acme.toml"),
+        "version = \"3\"\n[channel]\nfilezilla = \"acme-work\"\n[pin]\nfilezilla = \"20261220-013431\"\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[profile]\nactive = [\"acme\"]\n[channel]\nfilezilla = \"pantry\"\n",
+    )
+    .unwrap();
+    let locked = run(&["profile", "apply", "acme", "--dry-run"], &envs);
+    assert!(locked.status.success(), "{}", stderr(&locked));
+    let text = stdout(&locked);
+    assert!(
+        text.contains("soar install filezilla@20261220-013431:pantry"),
+        "{text}"
+    );
+    assert!(
+        text.contains("note: host config overrides profile 'acme' channel filezilla acme-work → pantry"),
+        "{text}"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

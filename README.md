@@ -48,7 +48,7 @@ The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt +
 report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
 revertible), `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
 only) and `audit` (read-only survey of software not managed by any channel, with migration
-commands, request links and `~/.config/pantry/config.toml` ignore/pin entries), `config`
+commands, request links and `~/.config/pantry/config.toml` ignore/pin/channel entries), `config`
 (`test` / `fresh` / `open` the hand-edited config) and `profile`
 (`list`/`show`/`test`/`apply` shared app-version policies — company profiles, signed by
 the channel that ships them). All nine

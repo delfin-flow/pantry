@@ -9,6 +9,9 @@
 //! [pin]
 //! missioncenter = "1.2.0"                    # version to ask for in the audit's migration command
 //!
+//! [channel]
+//! filezilla = "acme-work"                    # lock a package to one Soar repository (or "apt")
+//!
 //! [profile]
 //! active = ["base", "acme"]                 # shared profiles, later entries override earlier
 //! ```
@@ -23,6 +26,8 @@ use std::process::{Command, ExitCode};
 pub struct Config {
     pub ignore: Vec<String>,
     pub pins: Vec<(String, String)>,
+    /// Per-package channel locks: package → Soar repository name (or "apt").
+    pub channels: Vec<(String, String)>,
     /// Active profiles by id, in order — later entries override earlier ones.
     pub active_profiles: Vec<String>,
 }
@@ -134,7 +139,7 @@ fn parse(text: &str) -> Result<Config, String> {
                 return Err(format!("line {}: unterminated section header", index + 1));
             };
             section = name.trim().to_string();
-            if !matches!(section.as_str(), "audit" | "pin" | "profile") {
+            if !matches!(section.as_str(), "audit" | "pin" | "channel" | "profile") {
                 return Err(format!("line {}: unknown section [{section}]", index + 1));
             }
             continue;
@@ -159,6 +164,13 @@ fn parse(text: &str) -> Result<Config, String> {
                 }
                 config.pins.push((key.to_string(), version));
             }
+            "channel" => {
+                let channel = parse_string_value(value).map_err(at)?;
+                if key.is_empty() || channel.is_empty() {
+                    return Err(at("a channel lock needs a package and a channel".to_string()));
+                }
+                config.channels.push((key.to_string(), channel));
+            }
             "profile" => {
                 if key != "active" {
                     return Err(at(format!("unknown key `{key}` in [profile]")));
@@ -179,6 +191,8 @@ pub const TEMPLATE: &str = "\
 #                   $HOME) or bare basenames of the file/app.
 # [pin]           — the version you want `pantry audit` to print in a migration command
 #                   (`soar install <package>@<version>`, only when a channel carries it).
+# [channel]        — lock a package to one channel: a Soar repository name, or \"apt\"
+#                   (default: the precedence order picks the repository).
 # [profile] active — shared profiles by id (later entries win on conflicts); profiles live
 #                   in ~/.config/pantry/profiles/<id>.toml or come installed by a Soar
 #                   channel package (share/pantry/profiles/<id>.toml). See `pantry profile`.
@@ -190,6 +204,9 @@ pub const TEMPLATE: &str = "\
 #   [pin]
 #   missioncenter = \"1.2.0\"
 #
+#   [channel]
+#   filezilla = \"acme-work\"
+#
 #   [profile]
 #   active = [\"acme\"]
 
@@ -197,6 +214,8 @@ pub const TEMPLATE: &str = "\
 ignore = []
 
 [pin]
+
+[channel]
 
 [profile]
 active = []
@@ -305,10 +324,11 @@ pub fn command(args: &[String]) -> ExitCode {
                 Ok(config) => {
                     if path.exists() {
                         println!(
-                            "config ok: {} ({} ignored, {} pin(s), {} profile(s))",
+                            "config ok: {} ({} ignored, {} pin(s), {} channel(s), {} profile(s))",
                             path.display(),
                             config.ignore.len(),
                             config.pins.len(),
+                            config.channels.len(),
                             config.active_profiles.len()
                         );
                     } else {
@@ -411,6 +431,19 @@ processing = "4.5.8"
         assert_eq!(pin("missioncenter"), Some("1.2.0"));
         assert_eq!(pin("processing"), Some("4.5.8"));
         assert_eq!(pin("filezilla"), None);
+    }
+
+    #[test]
+    fn parses_channel_locks() {
+        let config = parse("[channel]\nfilezilla = \"acme-work\"\ntor-browser = \"apt\"\n").unwrap();
+        assert_eq!(
+            config.channels,
+            vec![
+                ("filezilla".to_string(), "acme-work".to_string()),
+                ("tor-browser".to_string(), "apt".to_string())
+            ]
+        );
+        assert!(parse("[channel]\nfoo = 1\n").is_err());
     }
 
     #[test]

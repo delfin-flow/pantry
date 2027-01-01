@@ -651,6 +651,9 @@ fn run(verbose: bool) -> Result<(), String> {
         for line in crate::profile::override_lines(&policy.overrides) {
             println!("  note: {line}");
         }
+        for line in crate::profile::channel_override_lines(&policy.channel_overrides) {
+            println!("  note: {line}");
+        }
         println!();
     }
 
