@@ -722,21 +722,23 @@ fn run(verbose: bool) -> Result<(), String> {
     }
     println!();
 
-    // Not supported: flatpak / snap.
+    // Not supported: flatpak / snap — both rows are always listed so the check is visible.
     let flatpak_apps = count_flatpak_apps(&home);
     let snap_apps = count_snap_apps();
     let flatpak_seen = flatpak_apps > 0 || command_on_path("flatpak");
     let snap_seen = snap_apps > 0 || command_on_path("snap");
-    if flatpak_seen || snap_seen {
-        println!("Not supported");
-        if flatpak_seen {
-            println!("  flatpak: {flatpak_apps} app(s) — pantry does not manage flatpak");
-        }
-        if snap_seen {
-            println!("  snap: {snap_apps} app(s) — pantry does not manage snap");
-        }
-        println!();
+    println!("Not supported");
+    if flatpak_seen {
+        println!("  flatpak: {flatpak_apps} app(s) — pantry does not manage flatpak");
+    } else {
+        println!("  flatpak: not installed — pantry does not manage flatpak");
     }
+    if snap_seen {
+        println!("  snap: {snap_apps} app(s) — pantry does not manage snap");
+    } else {
+        println!("  snap: not installed — pantry does not manage snap");
+    }
+    println!();
 
     if !ignored.is_empty() {
         println!("Ignored by config: {}", ignored.len());

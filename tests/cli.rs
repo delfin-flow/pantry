@@ -366,6 +366,9 @@ fn audit_reports_unmanaged_appimage_and_honours_config_ignore() {
     assert!(text.contains("AppImages (1)"), "{text}");
     assert!(text.contains("FooApp-1.0-x86_64.AppImage"), "{text}");
     assert!(text.contains("availability not checked"), "{text}");
+    assert!(text.contains("Not supported"), "{text}");
+    assert!(text.contains("flatpak:"), "{text}");
+    assert!(text.contains("snap:"), "{text}");
 
     fs::write(
         home.join(".config/pantry/config.toml"),

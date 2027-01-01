@@ -65,6 +65,8 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   effective pins (profiles + host config); host `[pin]` stays above profiles and every
   host-vs-profile overlap is reported (`note: host config overrides profile …`) in status,
   audit, `profile show` and `profile apply`.
+  v0.6.3: `audit` always lists both `flatpak` and `snap` under `Not supported` (count or
+  `not installed`).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
