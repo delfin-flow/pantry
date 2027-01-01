@@ -70,6 +70,8 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   v0.7.0 (decision 0015): per-package channel lock `[channel] pkg = "<repo>"|"apt"` in host
   config and profiles — a locked Soar repo has no fallback to other repos or apt; host
   config overrides profiles and channel overlaps are reported in status/audit/show/apply.
+  Decision 0016: libraries may be pinned/channelled/shadowed like apps — the hard boundary is
+  no dependency-tree resolution (docs wording updated; no functional change).
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|

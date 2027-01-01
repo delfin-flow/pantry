@@ -20,3 +20,4 @@ the line, open the entry only when it matters.
 | 0013 | 2026-12-27 | A profile pin's version shadows other installed copies — apt vs Soar conflict reported (`shadowed: … remove manually: …`), never removed by pantry | current |
 | 0014 | 2026-12-27 | `pantry audit` checks the effective pinned versions (profiles + host config) and reports drift; host `[pin]` outranks profiles and overlaps are reported (`note: host config overrides profile …`) | current |
 | 0015 | 2027-01-01 | Per-package channel lock `[channel] pkg = "<repo>"` (or `"apt"`) in host config and profiles — no fallback to other repos/apt; host config overrides profiles, overlaps reported | current |
+| 0016 | 2027-01-01 | Libraries may be pinned/channelled/shadowed as individual packages; the hard boundary stays **no dependency-tree resolution** (supersedes the "never libraries" part of 0011) | current |

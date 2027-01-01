@@ -180,8 +180,9 @@ per-artifact.
 building any binary at install time (packaging builds outside the install allowed, decision
 0007) · apt/deb stream · artifact mirroring · custom delta protocol ·
 daemon or tray app · brew/nix as install or version source · Flatpak/Snap/Homebrew/Nix ·
-owning dpkg state · pantry profiles · the `script` recipe kind · dependency-tree and
-library management (decision 0011 — pantry manages end apps/tools only).
+owning dpkg state · pantry profiles · the `script` recipe kind · dependency-tree resolution
+(decisions 0011/0016 — individual library packages may be pinned, but pantry never resolves
+dependencies).
 
 ---
 

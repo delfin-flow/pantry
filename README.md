@@ -3,8 +3,9 @@
 One thin dispatcher over the three install channels of the workstation: **Soar** for
 release-assets (static binaries, AppImages, vendor tarballs), **apt** for native packages
 (report only), and **pantry feeds** for third-party apt sources + keys. pantry is a
-reporter and a thin dispatcher — never a resolver. **It manages end apps and tools only,
-never libraries or dependency trees** (decision 0011).
+reporter and a thin dispatcher — never a resolver. **It never resolves dependency trees**
+(decisions 0011, 0016): apps, tools and individual library packages can each be pinned,
+channel-locked and shadowed; dependency resolution stays with Soar/apt.
 
 The repo is also the **channel**: `packages/` (soar-format definitions for tools soarpkgs
 lacks) and `feeds/` (declarative apt source definitions with pinned key fingerprints).

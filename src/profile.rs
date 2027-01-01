@@ -16,7 +16,7 @@
 //! soar  = ["acme-work"]               # Soar repositories the profile requires (later wins)
 //! feeds = ["acme-tools"]              # pantry feed ids the profile requires
 //! [pin]
-//! missioncenter = "1.2.0"             # desired version of an end app (never a library)
+//! missioncenter = "1.2.0"             # desired version of an app, tool or library package
 //! [audit]
 //! ignore = ["~/.local/bin/pi"]
 //! ```
