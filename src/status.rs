@@ -102,11 +102,7 @@ fn run_command(program: &str, args: &[&str], locale_c: bool) -> CmdResult {
 }
 
 fn first_line(text: &str) -> String {
-    text.lines()
-        .next()
-        .unwrap_or(text)
-        .trim()
-        .to_string()
+    text.lines().next().unwrap_or(text).trim().to_string()
 }
 
 fn soar_section() -> bool {
@@ -153,10 +149,7 @@ fn soar_section() -> bool {
             let updates = parse_soar_updates(&stdout);
             println!("  updates: {}", updates.len());
             for update in updates.iter().take(APT_LIST_LIMIT) {
-                println!(
-                    "    {} {} -> {}",
-                    update.name, update.current, update.new
-                );
+                println!("    {} {} -> {}", update.name, update.current, update.new);
             }
             if updates.len() > APT_LIST_LIMIT {
                 println!(
@@ -185,11 +178,9 @@ fn apt_section() -> bool {
         CmdResult::Output(stdout) => Some(stdout),
     };
 
-    if let CmdResult::Output(stdout) = run_command(
-        "dpkg-query",
-        &["-W", "-f=${binary:Package}\n"],
-        true,
-    ) {
+    if let CmdResult::Output(stdout) =
+        run_command("dpkg-query", &["-W", "-f=${binary:Package}\n"], true)
+    {
         let count = parse_dpkg_count(&stdout);
         println!("  installed: {count} (dpkg)");
     }
@@ -198,10 +189,7 @@ fn apt_section() -> bool {
     println!("  upgradable: {}", upgrades.len());
     for item in upgrades.iter().take(APT_LIST_LIMIT) {
         match &item.old_version {
-            Some(old) => println!(
-                "    {} {} -> {}",
-                item.name, old, item.new_version
-            ),
+            Some(old) => println!("    {} {} -> {}", item.name, old, item.new_version),
             None => println!("    {} -> {}", item.name, item.new_version),
         }
     }
@@ -412,12 +400,7 @@ fn parse_apt_upgradable(stdout: &str) -> Vec<AptUpgrade> {
         };
         let old_version = line
             .split_once("upgradable from:")
-            .map(|(_, tail)| {
-                tail.trim()
-                    .trim_end_matches(']')
-                    .trim()
-                    .to_string()
-            })
+            .map(|(_, tail)| tail.trim().trim_end_matches(']').trim().to_string())
             .filter(|value| !value.is_empty());
         upgrades.push(AptUpgrade {
             name: name.to_string(),
@@ -430,7 +413,10 @@ fn parse_apt_upgradable(stdout: &str) -> Vec<AptUpgrade> {
 }
 
 fn parse_dpkg_count(stdout: &str) -> usize {
-    stdout.lines().filter(|line| !line.trim().is_empty()).count()
+    stdout
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .count()
 }
 
 #[cfg(test)]

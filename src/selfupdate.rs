@@ -13,8 +13,15 @@ pub const REPO: &str = "delfin-flow/pantry";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelfOutcome {
     UpToDate(String),
-    Updated { from: String, to: String },
-    WouldUpdate { from: String, to: String, url: String },
+    Updated {
+        from: String,
+        to: String,
+    },
+    WouldUpdate {
+        from: String,
+        to: String,
+        url: String,
+    },
     Skipped(String),
     Failed(String),
 }
@@ -37,7 +44,11 @@ impl SelfOutcome {
 
 /// The tag from a `github.com/<repo>/releases/tag/<tag>` effective URL.
 pub fn parse_tag(effective_url: &str) -> Option<String> {
-    let tail = effective_url.trim().trim_end_matches('/').rsplit('/').next()?;
+    let tail = effective_url
+        .trim()
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()?;
     let rest = tail.strip_prefix('v')?;
     rest.chars()
         .next()
@@ -160,16 +171,13 @@ pub fn parse_checksum(text: &str) -> Option<String> {
 }
 
 fn curl(args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("curl")
-        .args(args)
-        .output()
-        .map_err(|err| {
-            if err.kind() == std::io::ErrorKind::NotFound {
-                "curl not found".to_string()
-            } else {
-                format!("cannot run curl: {err}")
-            }
-        })
+    Command::new("curl").args(args).output().map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            "curl not found".to_string()
+        } else {
+            format!("cannot run curl: {err}")
+        }
+    })
 }
 
 /// The latest release tag, from the `releases/latest` redirect (no API rate limit).
@@ -213,7 +221,8 @@ fn download(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 fn replace_self(asset: &str, tag: &str) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|err| format!("cannot find the running binary: {err}"))?;
+    let exe =
+        std::env::current_exe().map_err(|err| format!("cannot find the running binary: {err}"))?;
     let dir = exe
         .parent()
         .ok_or_else(|| "the running binary has no parent directory".to_string())?
@@ -227,12 +236,14 @@ fn replace_self(asset: &str, tag: &str) -> Result<(), String> {
         download(&format!("{base}/{asset}.sha256"), &checksum_file)?;
         let text = fs::read_to_string(&checksum_file)
             .map_err(|err| format!("cannot read the checksum file: {err}"))?;
-        let expected = parse_checksum(&text)
-            .ok_or_else(|| "malformed .sha256 asset".to_string())?;
+        let expected =
+            parse_checksum(&text).ok_or_else(|| "malformed .sha256 asset".to_string())?;
         let bytes = fs::read(&staging).map_err(|err| format!("cannot read the download: {err}"))?;
         let actual = sha256_hex(&bytes);
         if actual != expected {
-            return Err(format!("sha256 mismatch (got {actual}, expected {expected})"));
+            return Err(format!(
+                "sha256 mismatch (got {actual}, expected {expected})"
+            ));
         }
         {
             use std::os::unix::fs::PermissionsExt;
@@ -267,7 +278,9 @@ pub fn run(dry_run: bool, say: &dyn Fn(String)) -> SelfOutcome {
         }
     };
     if !is_newer(&latest, &current) {
-        say(format!("  current v{current} · latest {latest} — up to date"));
+        say(format!(
+            "  current v{current} · latest {latest} — up to date"
+        ));
         return SelfOutcome::UpToDate(latest);
     }
     let asset = asset_name();
@@ -323,7 +336,10 @@ mod tests {
             parse_tag("https://github.com/delfin-flow/pantry/releases/tag/v0.4.0\n"),
             Some("v0.4.0".to_string())
         );
-        assert_eq!(parse_tag("https://github.com/x/y/releases/tag/not-a-tag"), None);
+        assert_eq!(
+            parse_tag("https://github.com/x/y/releases/tag/not-a-tag"),
+            None
+        );
         assert_eq!(parse_tag(""), None);
     }
 

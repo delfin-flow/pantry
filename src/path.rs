@@ -70,9 +70,6 @@ pub fn bin_report() -> String {
     if on_path(dir) {
         format!("{} on PATH", dir.display())
     } else {
-        format!(
-            "{} not on PATH — reinstall with install.sh",
-            dir.display()
-        )
+        format!("{} not on PATH — reinstall with install.sh", dir.display())
     }
 }

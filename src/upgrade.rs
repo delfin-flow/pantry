@@ -263,10 +263,7 @@ mod tests {
 
         assert_eq!(plan[0].channel, "release-assets (Soar)");
         assert_eq!(plan[0].program, "soar");
-        assert_eq!(
-            plan[0].args,
-            vec!["update", "--no-color", "--no-progress"]
-        );
+        assert_eq!(plan[0].args, vec!["update", "--no-color", "--no-progress"]);
 
         assert_eq!(plan[1].channel, "apt-native (apt)");
         assert_eq!(plan[1].program, "apt-get");

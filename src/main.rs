@@ -202,7 +202,6 @@ fn print_health_summary() {
     );
 }
 
-
 fn is_help_flag(arg: &str) -> bool {
     matches!(arg, "--help" | "-h" | "help")
 }
@@ -302,7 +301,11 @@ fn feeds_command(args: &[String]) -> ExitCode {
     let (action, rest, options_ended) = if args.first().map(String::as_str) == Some("--") {
         (args.get(1).map(String::as_str), &args[2..], true)
     } else {
-        (args.first().map(String::as_str), args.get(1..).unwrap_or(&[]), false)
+        (
+            args.first().map(String::as_str),
+            args.get(1..).unwrap_or(&[]),
+            false,
+        )
     };
     let Some(action) = action else {
         eprintln!("error: missing feeds action");
@@ -428,10 +431,7 @@ mod tests {
 
     #[test]
     fn version_is_ok() {
-        assert_eq!(
-            dispatch(&["--version".into()]).unwrap(),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(dispatch(&["--version".into()]).unwrap(), ExitCode::SUCCESS);
     }
 
     #[test]
@@ -468,7 +468,10 @@ mod tests {
         assert!(dry_run);
         assert!(allow_paid);
 
-        let args: Vec<String> = ["demo", "--allow-paid"].iter().map(|s| s.to_string()).collect();
+        let args: Vec<String> = ["demo", "--allow-paid"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert!(parse_feed_action_args(&args, false).is_err());
         let args: Vec<String> = ["--dry-run"].iter().map(|s| s.to_string()).collect();
         assert!(parse_feed_action_args(&args, true).is_err());

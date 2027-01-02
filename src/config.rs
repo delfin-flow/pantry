@@ -168,7 +168,9 @@ fn parse(text: &str) -> Result<Config, String> {
             "channel" => {
                 let channel = parse_string_value(value).map_err(at)?;
                 if key.is_empty() || channel.is_empty() {
-                    return Err(at("a channel lock needs a package and a channel".to_string()));
+                    return Err(at(
+                        "a channel lock needs a package and a channel".to_string()
+                    ));
                 }
                 config.channels.push((key.to_string(), channel));
             }
@@ -273,7 +275,11 @@ fn open_file(path: &Path) -> Result<ExitCode, String> {
     let editor = std::env::var("VISUAL")
         .ok()
         .filter(|v| !v.trim().is_empty())
-        .or_else(|| std::env::var("EDITOR").ok().filter(|v| !v.trim().is_empty()));
+        .or_else(|| {
+            std::env::var("EDITOR")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        });
     if let Some(editor) = editor {
         let mut parts = editor.split_whitespace();
         let program = parts.next().unwrap_or("vi");
@@ -452,7 +458,8 @@ processing = "4.5.8"
 
     #[test]
     fn parses_channel_locks() {
-        let config = parse("[channel]\nfilezilla = \"acme-work\"\ntor-browser = \"apt\"\n").unwrap();
+        let config =
+            parse("[channel]\nfilezilla = \"acme-work\"\ntor-browser = \"apt\"\n").unwrap();
         assert_eq!(
             config.channels,
             vec![

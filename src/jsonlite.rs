@@ -66,7 +66,6 @@ pub fn json_string_field(item: &str, field: &str) -> Option<String> {
     None
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,7 +80,10 @@ mod tests {
             json_string_field(&items[0], "note").as_deref(),
             Some("has } and { braces")
         );
-        assert_eq!(json_string_field(&items[1], "repo").as_deref(), Some("soarpkgs"));
+        assert_eq!(
+            json_string_field(&items[1], "repo").as_deref(),
+            Some("soarpkgs")
+        );
     }
 
     #[test]

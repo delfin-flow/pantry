@@ -630,8 +630,7 @@ fn load_embedded() -> Result<Vec<FeedDef>, String> {
         ("vscode", include_str!("../feeds/vscode.toml")),
     ] {
         defs.push(
-            FeedDef::parse(text)
-                .map_err(|err| format!("embedded feeds/{name}.toml: {err}"))?,
+            FeedDef::parse(text).map_err(|err| format!("embedded feeds/{name}.toml: {err}"))?,
         );
     }
     defs.sort_by(|a, b| a.id.cmp(&b.id));
@@ -833,11 +832,7 @@ pub(crate) fn managed_key_path(keyring_dir: &Path, id: &str) -> PathBuf {
     keyring_dir.join(format!("pantry-{id}.asc"))
 }
 
-pub(crate) fn managed_paths(
-    sources_dir: &Path,
-    keyring_dir: &Path,
-    id: &str,
-) -> [PathBuf; 2] {
+pub(crate) fn managed_paths(sources_dir: &Path, keyring_dir: &Path, id: &str) -> [PathBuf; 2] {
     [
         managed_sources_path(sources_dir, id),
         managed_key_path(keyring_dir, id),
@@ -875,7 +870,10 @@ fn key_file_content(key: &str) -> String {
 fn current_source_stanzas(sources_dir: &Path, sources_list: &Path) -> Vec<SourceStanza> {
     let mut stanzas = scan_sources(sources_dir);
     if let Ok(content) = fs::read_to_string(sources_list) {
-        stanzas.extend(parse_one_line(&content, &sources_list.display().to_string()));
+        stanzas.extend(parse_one_line(
+            &content,
+            &sources_list.display().to_string(),
+        ));
     }
     stanzas
 }
@@ -893,10 +891,7 @@ pub(crate) fn unmanaged_conflicts(
     stanzas
         .into_iter()
         .filter(|stanza| {
-            let same_uri = stanza
-                .uris
-                .iter()
-                .any(|uri| normalize_uri(uri) == feed_uri);
+            let same_uri = stanza.uris.iter().any(|uri| normalize_uri(uri) == feed_uri);
             let managed_name = Path::new(&stanza.file)
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -935,8 +930,12 @@ fn conflict_removal_lines(
                     if path == APT_TRUSTED_KEYRING {
                         continue;
                     }
-                    let Some(bytes) = read_key(path) else { continue };
-                    let Ok(found) = pgp::fingerprints(&bytes) else { continue };
+                    let Some(bytes) = read_key(path) else {
+                        continue;
+                    };
+                    let Ok(found) = pgp::fingerprints(&bytes) else {
+                        continue;
+                    };
                     let all_ours = !found.is_empty()
                         && found.iter().all(|fingerprint| {
                             feed.fingerprints
@@ -1270,22 +1269,14 @@ pub fn apply(id: &str, dry_run: bool, allow_paid: bool) -> ExitCode {
             feed.id
         );
         for conflict in &conflicts {
-            eprintln!(
-                "  {} — {}",
-                conflict.file,
-                join_unique(&conflict.uris)
-            );
+            eprintln!("  {} — {}", conflict.file, join_unique(&conflict.uris));
         }
         eprintln!("hint: remove or disable that source first — pantry will not overwrite it");
         let stanzas = current_source_stanzas(sources_dir, Path::new(APT_SOURCES_LIST));
         let trusted = trusted_keyring_paths();
-        for line in conflict_removal_lines(
-            feed,
-            &conflicts,
-            &stanzas,
-            &trusted,
-            &|path| fs::read(path).ok(),
-        ) {
+        for line in conflict_removal_lines(feed, &conflicts, &stanzas, &trusted, &|path| {
+            fs::read(path).ok()
+        }) {
             eprintln!("{line}");
         }
         return ExitCode::from(1);
@@ -1638,8 +1629,7 @@ fn build_report(
             }
         }
 
-        let (key_status, _key_paths) =
-            key_status_for(feed, &matching, trusted_keyrings, read_key);
+        let (key_status, _key_paths) = key_status_for(feed, &matching, trusted_keyrings, read_key);
 
         // State = who owns the active source file: pantry's managed file, a vendor
         // file, or nothing. The definition itself lives in `feeds/<id>.toml`.
@@ -1672,10 +1662,7 @@ fn build_report(
             notes.push("paid (gated)".into());
         }
 
-        out.push_str(&format!(
-            "{:<id_width$}  {:<6}  {}",
-            feed.id, state, owner
-        ));
+        out.push_str(&format!("{:<id_width$}  {:<6}  {}", feed.id, state, owner));
         if !notes.is_empty() {
             out.push_str(&format!(" — {}", notes.join(", ")));
         }
@@ -1704,7 +1691,11 @@ fn build_report(
                 .iter()
                 .flat_map(|stanza| stanza.uris.iter().cloned())
                 .collect();
-            unmanaged.push((basename(file), join_unique(&uris), unmanaged_duplicate(file, file_stanzas, feeds, trusted_keyrings, read_key)));
+            unmanaged.push((
+                basename(file),
+                join_unique(&uris),
+                unmanaged_duplicate(file, file_stanzas, feeds, trusted_keyrings, read_key),
+            ));
         }
     }
 
@@ -1759,8 +1750,12 @@ fn unmanaged_duplicate(
     let mut found_feed: Option<String> = None;
     'feeds: for feed in feeds {
         for path in &key_paths {
-            let Some(bytes) = read_key(path) else { continue };
-            let Ok(found) = pgp::fingerprints(&bytes) else { continue };
+            let Some(bytes) = read_key(path) else {
+                continue;
+            };
+            let Ok(found) = pgp::fingerprints(&bytes) else {
+                continue;
+            };
             if found.iter().any(|fingerprint| {
                 feed.fingerprints
                     .iter()
@@ -1852,12 +1847,8 @@ fn build_health_warnings(
         let present_files: Vec<String> = by_file
             .iter()
             .filter(|(_, sts)| {
-                sts.iter().any(|stanza| {
-                    stanza
-                        .uris
-                        .iter()
-                        .any(|uri| normalize_uri(uri) == feed_uri)
-                })
+                sts.iter()
+                    .any(|stanza| stanza.uris.iter().any(|uri| normalize_uri(uri) == feed_uri))
             })
             .map(|(file, _)| basename(file))
             .collect();
@@ -1879,11 +1870,7 @@ fn build_health_warnings(
                 ));
             }
         } else if !present_files.is_empty() {
-            warnings.push(format!(
-                "  {} — {}",
-                feed.id,
-                present_files.join(", ")
-            ));
+            warnings.push(format!("  {} — {}", feed.id, present_files.join(", ")));
         }
     }
     warnings
@@ -1927,12 +1914,9 @@ pub(crate) fn audit_report() -> Result<String, String> {
         stanzas.extend(parse_one_line(&content, APT_SOURCES_LIST));
     }
     let trusted_keyrings = trusted_keyring_paths();
-    Ok(build_report(
-        &feeds,
-        &stanzas,
-        &trusted_keyrings,
-        &|path| fs::read(path).ok(),
-    ))
+    Ok(build_report(&feeds, &stanzas, &trusted_keyrings, &|path| {
+        fs::read(path).ok()
+    }))
 }
 
 /// `pantry feeds audit`: read-only, no root; exit 0 on a successful report,
@@ -2379,7 +2363,11 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
             &[],
             &|_| None,
         );
-        assert!(lines[0].starts_with("  edit '/etc/apt/sources.list'"), "{}", lines[0]);
+        assert!(
+            lines[0].starts_with("  edit '/etc/apt/sources.list'"),
+            "{}",
+            lines[0]
+        );
     }
 
     #[test]
@@ -2411,7 +2399,10 @@ deb [trusted=yes signed-by=/etc/apt/keyrings/x.asc] https://example.test/repo st
         // pantry source present, key missing -> pantry cannot manage it
         std::fs::write(sources_dir.join("pantry-demo.sources"), "Types: deb\n").unwrap();
         let stanzas = vec![SourceStanza {
-            file: sources_dir.join("pantry-demo.sources").display().to_string(),
+            file: sources_dir
+                .join("pantry-demo.sources")
+                .display()
+                .to_string(),
             uris: vec!["https://example.test/repo".into()],
             enabled: true,
             signed_by: vec![keyring_dir.join("pantry-demo.asc").display().to_string()],
@@ -2573,10 +2564,7 @@ Signed-By: /etc/apt/keyrings/pantry-sublime-text.asc\n"
     }
 
     fn temp_dir(label: &str) -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "pantry-test-{label}-{}",
-            std::process::id()
-        ));
+        let base = std::env::temp_dir().join(format!("pantry-test-{label}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         base
@@ -2666,14 +2654,21 @@ Signed-By: /etc/apt/keyrings/pantry-demo.asc\n"
 
         // Dry-run reports the two targets and leaves everything in place.
         let dry = remove_managed(&sources_dir, &keyring_dir, "demo", true, &backup_root).unwrap();
-        assert_eq!(dry.targets, vec![managed_sources.clone(), managed_key.clone()]);
+        assert_eq!(
+            dry.targets,
+            vec![managed_sources.clone(), managed_key.clone()]
+        );
         assert_eq!(dry.existed.len(), 2);
         assert!(dry.removed.is_empty());
         assert!(managed_sources.exists() && managed_key.exists());
         assert!(!backup_root.exists());
 
-        let outcome = remove_managed(&sources_dir, &keyring_dir, "demo", false, &backup_root).unwrap();
-        assert_eq!(outcome.removed, vec![managed_sources.clone(), managed_key.clone()]);
+        let outcome =
+            remove_managed(&sources_dir, &keyring_dir, "demo", false, &backup_root).unwrap();
+        assert_eq!(
+            outcome.removed,
+            vec![managed_sources.clone(), managed_key.clone()]
+        );
         assert!(!managed_sources.exists());
         assert!(!managed_key.exists());
         for path in &untouched {

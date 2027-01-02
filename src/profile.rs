@@ -125,7 +125,9 @@ fn parse_profile(path: &Path, text: &str, installed: bool) -> Result<Profile, St
             "channel" => {
                 let channel = parse_string_value(value).map_err(at)?;
                 if key.is_empty() || channel.is_empty() {
-                    return Err(at("a channel lock needs a package and a channel".to_string()));
+                    return Err(at(
+                        "a channel lock needs a package and a channel".to_string()
+                    ));
                 }
                 profile.channels.push((key.to_string(), channel));
             }
@@ -171,10 +173,10 @@ fn collect_dir(
         .collect();
     paths.sort();
     for path in paths {
-        let text =
-            fs::read_to_string(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        let profile =
-            parse_profile(&path, &text, installed).map_err(|err| format!("{}: {err}", path.display()))?;
+        let text = fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+        let profile = parse_profile(&path, &text, installed)
+            .map_err(|err| format!("{}: {err}", path.display()))?;
         // a local profile shadows an installed one with the same id
         if !installed || !out.contains_key(&profile.id) {
             out.insert(profile.id.clone(), profile);
@@ -263,7 +265,9 @@ pub fn merge_channels(
     }
     let mut overrides = Vec::new();
     for (pkg, host_channel) in host_channels {
-        if let Some((_, profile_channel, profile_id)) = origin.iter().find(|(name, _, _)| name == pkg) {
+        if let Some((_, profile_channel, profile_id)) =
+            origin.iter().find(|(name, _, _)| name == pkg)
+        {
             if profile_channel != host_channel {
                 overrides.push(ChannelOverride {
                     package: pkg.clone(),
@@ -293,7 +297,10 @@ pub fn channel_override_lines(overrides: &[ChannelOverride]) -> Vec<String> {
 }
 
 /// Channel-lock overrides of a single profile against the host config (`profile show`).
-pub fn channel_overrides_for(profile: &Profile, host_channels: &[(String, String)]) -> Vec<ChannelOverride> {
+pub fn channel_overrides_for(
+    profile: &Profile,
+    host_channels: &[(String, String)],
+) -> Vec<ChannelOverride> {
     merge_channels(&[(&profile.id, &profile.channels)], host_channels).1
 }
 
@@ -507,9 +514,7 @@ fn apt_has_version(package: &str, version: &str) -> bool {
             }
             continue;
         }
-        let first = trimmed
-            .trim_start_matches('*')
-            .trim_start();
+        let first = trimmed.trim_start_matches('*').trim_start();
         let token = first.split_whitespace().next().unwrap_or("");
         if token == version {
             return true;
@@ -918,7 +923,10 @@ fn list(config: &Config) -> ExitCode {
     if profiles.is_empty() {
         println!("no profiles found");
         if let Some(dir) = profiles_dir() {
-            println!("place <id>.toml in {} (or install a channel package that carries one)", dir.display());
+            println!(
+                "place <id>.toml in {} (or install a channel package that carries one)",
+                dir.display()
+            );
         }
         return ExitCode::SUCCESS;
     }
@@ -953,7 +961,11 @@ fn list(config: &Config) -> ExitCode {
 }
 
 fn show(rest: &[String], config: &Config) -> ExitCode {
-    let Some(id) = rest.iter().find(|a| !a.starts_with('-')).map(|s| s.as_str()) else {
+    let Some(id) = rest
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(|s| s.as_str())
+    else {
         eprintln!("error: missing profile id");
         eprintln!("usage: pantry profile show <id>");
         return ExitCode::from(2);
@@ -976,7 +988,11 @@ fn show(rest: &[String], config: &Config) -> ExitCode {
         profile.id,
         profile.version.as_deref().unwrap_or("no version"),
         profile.path.display(),
-        if profile.installed { " (installed channel profile)" } else { "" }
+        if profile.installed {
+            " (installed channel profile)"
+        } else {
+            ""
+        }
     );
     println!(
         "  active: {}",
@@ -1018,7 +1034,11 @@ fn show(rest: &[String], config: &Config) -> ExitCode {
 }
 
 fn test(rest: &[String]) -> ExitCode {
-    let Some(id) = rest.iter().find(|a| !a.starts_with('-')).map(|s| s.as_str()) else {
+    let Some(id) = rest
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(|s| s.as_str())
+    else {
         eprintln!("error: missing profile id");
         eprintln!("usage: pantry profile test <id>");
         return ExitCode::from(2);
@@ -1253,24 +1273,50 @@ ignore = ["~/.local/bin/pi"]
         };
         let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
         let items = vec![
-            SoarItem { name: "foo".into(), repo: "soarpkgs".into(), version: "2.0".into() },
-            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "1.0".into() },
+            SoarItem {
+                name: "foo".into(),
+                repo: "soarpkgs".into(),
+                version: "2.0".into(),
+            },
+            SoarItem {
+                name: "foo".into(),
+                repo: "acme-core".into(),
+                version: "1.0".into(),
+            },
         ];
         // desired 1.0 exists only in the locked repo → chosen there even though a newer
         // version exists elsewhere
-        let status = decide("foo", "1.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "1.0",
+            facts(&[], None, Some(&items), false),
+            &policy,
+            &configured,
+        );
         assert_eq!(
             status.action,
             PinAction::SoarInstall("soar install foo@1.0:acme-core".into())
         );
         // desired 2.0 exists only outside the locked repo → unavailable, no fallback
-        let status = decide("foo", "2.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&[], None, Some(&items), false),
+            &policy,
+            &configured,
+        );
         assert!(matches!(
             &status.action,
             PinAction::Unavailable(reason) if reason.contains("not in locked channel acme-core (has 1.0)")
         ));
         // apt has no say once a soar channel is locked
-        let status = decide("foo", "2.0", facts(&[], None, Some(&items), true), &policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&[], None, Some(&items), true),
+            &policy,
+            &configured,
+        );
         assert!(matches!(status.action, PinAction::Unavailable(_)));
 
         // lock to apt: uses apt only and ignores the Soar channels
@@ -1278,14 +1324,32 @@ ignore = ["~/.local/bin/pi"]
             channels: vec![("foo".to_string(), "apt".to_string())],
             ..Default::default()
         };
-        let status = decide("foo", "2.0", facts(&[], None, Some(&items), true), &apt_policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&[], None, Some(&items), true),
+            &apt_policy,
+            &configured,
+        );
         assert_eq!(
             status.action,
             PinAction::AptInstall("sudo apt-get install foo=2.0".into())
         );
-        let status = decide("foo", "2.0", facts(&[], Some("2.0"), Some(&items), false), &apt_policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&[], Some("2.0"), Some(&items), false),
+            &apt_policy,
+            &configured,
+        );
         assert_eq!(status.action, PinAction::Ok("apt"));
-        let status = decide("foo", "3.0", facts(&[], None, Some(&items), false), &apt_policy, &configured);
+        let status = decide(
+            "foo",
+            "3.0",
+            facts(&[], None, Some(&items), false),
+            &apt_policy,
+            &configured,
+        );
         assert!(matches!(
             &status.action,
             PinAction::Unavailable(reason) if reason.contains("locked to apt")
@@ -1297,7 +1361,10 @@ ignore = ["~/.local/bin/pi"]
         let base = vec![("filezilla".to_string(), "acme-core".to_string())];
         let acme = vec![("filezilla".to_string(), "acme-work".to_string())];
         let (channels, overrides) = merge_channels(&[("base", &base), ("acme", &acme)], &[]);
-        assert_eq!(channels, vec![("filezilla".to_string(), "acme-work".to_string())]);
+        assert_eq!(
+            channels,
+            vec![("filezilla".to_string(), "acme-work".to_string())]
+        );
         assert!(overrides.is_empty());
         let host = vec![("filezilla".to_string(), "pantry".to_string())];
         let (channels, overrides) = merge_channels(&[("base", &base), ("acme", &acme)], &host);
@@ -1306,7 +1373,9 @@ ignore = ["~/.local/bin/pi"]
         assert!(channel_override_lines(&overrides)[0]
             .contains("host config overrides profile 'acme' channel filezilla acme-work → pantry"));
         let same = vec![("filezilla".to_string(), "acme-work".to_string())];
-        assert!(merge_channels(&[("base", &base), ("acme", &acme)], &same).1.is_empty());
+        assert!(merge_channels(&[("base", &base), ("acme", &acme)], &same)
+            .1
+            .is_empty());
     }
 
     #[test]
@@ -1334,41 +1403,90 @@ ignore = ["~/.local/bin/pi"]
         };
         let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
         let items = vec![
-            SoarItem { name: "foo".into(), repo: "pantry".into(), version: "2.0".into() },
-            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "2.0".into() },
+            SoarItem {
+                name: "foo".into(),
+                repo: "pantry".into(),
+                version: "2.0".into(),
+            },
+            SoarItem {
+                name: "foo".into(),
+                repo: "acme-core".into(),
+                version: "2.0".into(),
+            },
         ];
         // apt has 1.0; the profile wants 2.0 → Soar install through the profile channel,
         // and the apt copy is reported as shadowed (pantry never removes it).
-        let status = decide("foo", "2.0", facts(&[], Some("1.0"), Some(&items), false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&[], Some("1.0"), Some(&items), false),
+            &policy,
+            &configured,
+        );
         assert_eq!(
             status.action,
             PinAction::SoarInstall("soar install foo@2.0:acme-core".into())
         );
-        assert_eq!(status.shadowed, vec![Shadow { source: "apt", version: "1.0".into() }]);
-        assert!(plan_line(&status).contains(
-            "shadowed: apt 1.0 (remove manually: sudo apt-get remove foo)"
-        ));
+        assert_eq!(
+            status.shadowed,
+            vec![Shadow {
+                source: "apt",
+                version: "1.0".into()
+            }]
+        );
+        assert!(plan_line(&status)
+            .contains("shadowed: apt 1.0 (remove manually: sudo apt-get remove foo)"));
 
         // Already at the profile's version via Soar: ok, the apt copy still shadowed.
-        let status = decide("foo", "2.0", facts(&["2.0".into()], Some("1.0"), Some(&items), false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "2.0",
+            facts(&["2.0".into()], Some("1.0"), Some(&items), false),
+            &policy,
+            &configured,
+        );
         assert_eq!(status.action, PinAction::Ok("soar"));
         assert_eq!(status.shadowed.len(), 1);
 
         // Only apt has the profile's version: apt is the action, the Soar copy is shadowed.
-        let status = decide("foo", "3.0", facts(&["2.0".into()], None, Some(&items), true), &policy, &configured);
+        let status = decide(
+            "foo",
+            "3.0",
+            facts(&["2.0".into()], None, Some(&items), true),
+            &policy,
+            &configured,
+        );
         assert_eq!(
             status.action,
             PinAction::AptInstall("sudo apt-get install foo=3.0".into())
         );
-        assert_eq!(status.shadowed, vec![Shadow { source: "soar", version: "2.0".into() }]);
+        assert_eq!(
+            status.shadowed,
+            vec![Shadow {
+                source: "soar",
+                version: "2.0".into()
+            }]
+        );
 
         // Already at the profile's version via apt, with a Soar copy shadowed.
-        let status = decide("foo", "3.0", facts(&["2.0".into()], Some("3.0"), Some(&items), true), &policy, &configured);
+        let status = decide(
+            "foo",
+            "3.0",
+            facts(&["2.0".into()], Some("3.0"), Some(&items), true),
+            &policy,
+            &configured,
+        );
         assert_eq!(status.action, PinAction::Ok("apt"));
         assert_eq!(status.shadowed.len(), 1);
 
         // No channel has the version: unavailable and it says what versions exist.
-        let status = decide("foo", "9.0", facts(&[], None, Some(&items), false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "9.0",
+            facts(&[], None, Some(&items), false),
+            &policy,
+            &configured,
+        );
         assert!(matches!(
             &status.action,
             PinAction::Unavailable(reason) if reason.contains("version 9.0 not in any channel (has 2.0)")
@@ -1376,7 +1494,13 @@ ignore = ["~/.local/bin/pi"]
         assert!(status.shadowed.is_empty());
 
         // Soar unavailable and apt lacks it: the unavailable reason says so.
-        let status = decide("foo", "9.0", facts(&[], None, None, false), &policy, &configured);
+        let status = decide(
+            "foo",
+            "9.0",
+            facts(&[], None, None, false),
+            &policy,
+            &configured,
+        );
         assert!(matches!(
             &status.action,
             PinAction::Unavailable(reason) if reason.contains("soar is not on PATH")
@@ -1385,7 +1509,10 @@ ignore = ["~/.local/bin/pi"]
 
     #[test]
     fn merge_pins_later_layers_then_host_win_and_overrides_are_reported() {
-        let base = vec![("filezilla".to_string(), "1.0".to_string()), ("foo".to_string(), "1.0".to_string())];
+        let base = vec![
+            ("filezilla".to_string(), "1.0".to_string()),
+            ("foo".to_string(), "1.0".to_string()),
+        ];
         let acme = vec![("filezilla".to_string(), "2.0".to_string())];
         let (pins, overrides) = merge_pins(&[("base", &base), ("acme", &acme)], &[]);
         assert_eq!(
@@ -1405,7 +1532,8 @@ ignore = ["~/.local/bin/pi"]
         assert_eq!(overrides[0].profile_id, "acme");
         assert_eq!(overrides[0].profile_version, "2.0");
         assert_eq!(overrides[0].host_version, "9.9");
-        assert!(override_lines(&overrides)[0].contains("host config overrides profile 'acme' pin filezilla 2.0 → 9.9"));
+        assert!(override_lines(&overrides)[0]
+            .contains("host config overrides profile 'acme' pin filezilla 2.0 → 9.9"));
 
         // the same version is not an overlap worth reporting
         let host = vec![("filezilla".to_string(), "2.0".to_string())];
@@ -1420,10 +1548,7 @@ ignore = ["~/.local/bin/pi"]
         let mut repos = vec!["pantry", "soarpkgs", "acme-core", "acme-work"];
         repos.sort_by_key(|r| rank_key(r, &profile_channels, &configured));
         // later in the profile channel list wins → acme-core before acme-work
-        assert_eq!(
-            repos,
-            vec!["acme-core", "acme-work", "soarpkgs", "pantry"]
-        );
+        assert_eq!(repos, vec!["acme-core", "acme-work", "soarpkgs", "pantry"]);
     }
 
     #[test]
@@ -1434,10 +1559,26 @@ ignore = ["~/.local/bin/pi"]
         };
         let configured = vec!["soarpkgs".to_string(), "pantry".to_string()];
         let items = vec![
-            SoarItem { name: "foo".into(), repo: "pantry".into(), version: "1.0".into() },
-            SoarItem { name: "foo".into(), repo: "soarpkgs".into(), version: "1.0".into() },
-            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "1.0".into() },
-            SoarItem { name: "foo".into(), repo: "acme-core".into(), version: "2.0".into() },
+            SoarItem {
+                name: "foo".into(),
+                repo: "pantry".into(),
+                version: "1.0".into(),
+            },
+            SoarItem {
+                name: "foo".into(),
+                repo: "soarpkgs".into(),
+                version: "1.0".into(),
+            },
+            SoarItem {
+                name: "foo".into(),
+                repo: "acme-core".into(),
+                version: "1.0".into(),
+            },
+            SoarItem {
+                name: "foo".into(),
+                repo: "acme-core".into(),
+                version: "2.0".into(),
+            },
         ];
         let chosen = best_soar_item(&items, "foo", "1.0", &policy, &configured).unwrap();
         assert_eq!(chosen.repo, "acme-core");

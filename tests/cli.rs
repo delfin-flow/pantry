@@ -8,16 +8,13 @@ use std::process::{Command, Output};
 
 const BIN: &str = env!("CARGO_BIN_EXE_pantry");
 
-const SYNTHETIC_KEY: &str = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxgYEAAAAAAE=\n-----END PGP PUBLIC KEY BLOCK-----\n";
+const SYNTHETIC_KEY: &str =
+    "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxgYEAAAAAAE=\n-----END PGP PUBLIC KEY BLOCK-----\n";
 const SYNTHETIC_FP: &str = "BCC1653DA4E4393ADE89C8208E6D399CC45DFE81";
 const FEED_ID: &str = "cli-selftest";
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "pantry-cli-{}-{}",
-        name,
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("pantry-cli-{}-{}", name, std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -65,7 +62,10 @@ fn stderr(output: &Output) -> String {
 fn version_and_help_are_clean() {
     let out = run(&["--version"], &[]);
     assert!(out.status.success());
-    assert_eq!(stdout(&out), format!("pantry {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(
+        stdout(&out),
+        format!("pantry {}\n", env!("CARGO_PKG_VERSION"))
+    );
     assert_eq!(stderr(&out), "");
 
     for args in [
@@ -97,13 +97,22 @@ fn usage_errors_exit_2_on_stderr_without_self_check() {
         (&["status", "extra"], "status takes no arguments"),
         (&["status", "--", "extra"], "status takes no arguments"),
         (&["feeds"], "missing feeds action"),
-        (&["feeds", "audit", "extra"], "feeds audit takes no arguments"),
+        (
+            &["feeds", "audit", "extra"],
+            "feeds audit takes no arguments",
+        ),
         (&["feeds", "apply"], "missing feed id"),
         (&["feeds", "remove"], "missing feed id"),
         (&["feeds", "apply", "a", "b"], "unexpected argument 'b'"),
         (&["feeds", "bogus"], "unknown feeds action"),
-        (&["feeds", "apply", "bad/id", "--dry-run"], "invalid feed id"),
-        (&["feeds", "remove", "bad/id", "--dry-run"], "invalid feed id"),
+        (
+            &["feeds", "apply", "bad/id", "--dry-run"],
+            "invalid feed id",
+        ),
+        (
+            &["feeds", "remove", "bad/id", "--dry-run"],
+            "invalid feed id",
+        ),
         (&["upgrade", "--nope"], "unknown option '--nope'"),
         (&["upgrade", "extra"], "unexpected argument 'extra'"),
         (&["upgrade", "--", "--yes"], "unexpected argument '--yes'"),
@@ -115,8 +124,12 @@ fn usage_errors_exit_2_on_stderr_without_self_check() {
         let err = stderr(&out);
         assert!(err.starts_with("error: "), "{args:?}: {err}");
         assert!(err.contains(needle), "{args:?}: {err}");
-        let hint_at = err.find("hint: ").unwrap_or_else(|| panic!("{args:?}: {err}"));
-        let usage_at = err.find("usage: ").unwrap_or_else(|| panic!("{args:?}: {err}"));
+        let hint_at = err
+            .find("hint: ")
+            .unwrap_or_else(|| panic!("{args:?}: {err}"));
+        let usage_at = err
+            .find("usage: ")
+            .unwrap_or_else(|| panic!("{args:?}: {err}"));
         assert!(hint_at < usage_at, "{args:?}: {err}");
         assert!(!err.contains("self-check"), "{args:?}: {err}");
     }
@@ -144,7 +157,10 @@ fn feed_id_errors_distinguish_format_from_lookup() {
     ] {
         let out = run(&args, &envs);
         assert_eq!(out.status.code(), Some(1), "{args:?}: {}", stderr(&out));
-        assert!(stderr(&out).contains("unknown feed 'no-such-feed'"), "{args:?}");
+        assert!(
+            stderr(&out).contains("unknown feed 'no-such-feed'"),
+            "{args:?}"
+        );
     }
     let _ = fs::remove_dir_all(&dir);
 }
@@ -304,7 +320,6 @@ fn upgrade_live_keeps_the_feeds_audit_off_stdout() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-
 #[test]
 fn status_and_self_check_warn_when_soar_bin_is_not_on_path() {
     let dir = temp_dir("path-warn");
@@ -358,7 +373,10 @@ fn audit_reports_unmanaged_appimage_and_honours_config_ignore() {
     let envs = [
         ("HOME", home.to_str().unwrap()),
         ("PATH", "/usr/bin:/bin"),
-        ("XDG_CONFIG_HOME", home.join(".config").to_str().unwrap().to_string().leak() as &str),
+        (
+            "XDG_CONFIG_HOME",
+            home.join(".config").to_str().unwrap().to_string().leak() as &str,
+        ),
     ];
     let out = run(&["audit"], &envs);
     assert!(out.status.success(), "{}", stderr(&out));
@@ -401,11 +419,18 @@ fn config_test_fresh_and_open_work_with_a_temp_home() {
     let config_path = home.join(".config/pantry/config.toml");
     let home_str = home.to_str().unwrap().to_string();
     let xdg = home.join(".config").to_str().unwrap().to_string();
-    let envs = [("HOME", home_str.as_str()), ("XDG_CONFIG_HOME", xdg.as_str())];
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+    ];
 
     let out = run(&["config", "test"], &envs);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(stdout(&out).contains("config ok: no file at"), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("config ok: no file at"),
+        "{}",
+        stdout(&out)
+    );
 
     let out = run(&["config", "fresh"], &envs);
     assert!(out.status.success(), "{}", stderr(&out));
@@ -420,7 +445,11 @@ fn config_test_fresh_and_open_work_with_a_temp_home() {
     fs::write(&config_path, "not toml\n").unwrap();
     let out = run(&["config", "test"], &envs);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("hint: run 'pantry config fresh'"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("hint: run 'pantry config fresh'"),
+        "{}",
+        stderr(&out)
+    );
     let out = run(&["config", "fresh", "--force"], &envs);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(home.join(".config/pantry/config.toml.bak").exists());
@@ -508,17 +537,32 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
 
     let show = run(&["profile", "show", "acme"], &envs);
     assert!(show.status.success(), "{}", stderr(&show));
-    assert!(stdout(&show).contains("filezilla = 20261220-013431"), "{}", stdout(&show));
-    assert!(stdout(&show).contains("soar acme-work — configured"), "{}", stdout(&show));
+    assert!(
+        stdout(&show).contains("filezilla = 20261220-013431"),
+        "{}",
+        stdout(&show)
+    );
+    assert!(
+        stdout(&show).contains("soar acme-work — configured"),
+        "{}",
+        stdout(&show)
+    );
 
     let test = run(&["profile", "test", "acme"], &envs);
     assert!(test.status.success(), "{}", stderr(&test));
-    assert!(stdout(&test).starts_with("profile ok: acme"), "{}", stdout(&test));
+    assert!(
+        stdout(&test).starts_with("profile ok: acme"),
+        "{}",
+        stdout(&test)
+    );
 
     let dry = run(&["profile", "apply", "acme", "--dry-run"], &envs);
     assert!(dry.status.success(), "{}", stderr(&dry));
     let text = stdout(&dry);
-    assert!(text.contains("soar install filezilla@20261220-013431:acme-work"), "{text}");
+    assert!(
+        text.contains("soar install filezilla@20261220-013431:acme-work"),
+        "{text}"
+    );
     assert!(
         text.contains("shadowed: apt 3.72.1-1 (remove manually: sudo apt-get remove filezilla)"),
         "{text}"
@@ -528,12 +572,18 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
     let live = run(&["profile", "apply", "acme"], &envs);
     assert!(live.status.success(), "stderr: {}", stderr(&live));
     let calls = fs::read_to_string(&log).unwrap();
-    assert!(calls.contains("install -y filezilla@20261220-013431:acme-work"), "{calls}");
+    assert!(
+        calls.contains("install -y filezilla@20261220-013431:acme-work"),
+        "{calls}"
+    );
 
     let status = run(&["status"], &envs);
     let status_text = stdout(&status);
     assert!(status_text.contains("Profile (acme)"), "{status_text}");
-    assert!(status_text.contains("shadowed: apt 3.72.1-1"), "{status_text}");
+    assert!(
+        status_text.contains("shadowed: apt 3.72.1-1"),
+        "{status_text}"
+    );
 
     // A per-package channel lock (host config) forces the repo, and the profile overlap
     // is reported.
@@ -555,7 +605,9 @@ fn profile_list_show_test_apply_and_status_with_a_temp_home() {
         "{text}"
     );
     assert!(
-        text.contains("note: host config overrides profile 'acme' channel filezilla acme-work → pantry"),
+        text.contains(
+            "note: host config overrides profile 'acme' channel filezilla acme-work → pantry"
+        ),
         "{text}"
     );
     let _ = fs::remove_dir_all(&dir);
@@ -601,7 +653,11 @@ fn audit_reports_unmanaged_executables_and_desktop_entries() {
     assert!(text.contains("myapp.desktop (My App)"), "{text}");
 
     let verbose = run(&["audit", "--verbose"], &envs);
-    assert!(stdout(&verbose).contains("candidates: mytool"), "{}", stdout(&verbose));
+    assert!(
+        stdout(&verbose).contains("candidates: mytool"),
+        "{}",
+        stdout(&verbose)
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -610,7 +666,8 @@ fn profile_installed_channel_profile_discovery_and_missing_active() {
     let dir = temp_dir("profile-installed");
     let home = dir.join("home");
     fs::create_dir_all(home.join(".config/pantry")).unwrap();
-    let installed_dir = home.join(".local/share/soar/packages/corp-profile-1.0-abc/share/pantry/profiles");
+    let installed_dir =
+        home.join(".local/share/soar/packages/corp-profile-1.0-abc/share/pantry/profiles");
     fs::create_dir_all(&installed_dir).unwrap();
     fs::write(
         installed_dir.join("corp.toml"),
@@ -639,7 +696,11 @@ fn profile_installed_channel_profile_discovery_and_missing_active() {
 
     let show = run(&["profile", "show", "corp"], &envs);
     assert!(show.status.success(), "{}", stderr(&show));
-    assert!(stdout(&show).contains("share/pantry/profiles/corp.toml"), "{}", stdout(&show));
+    assert!(
+        stdout(&show).contains("share/pantry/profiles/corp.toml"),
+        "{}",
+        stdout(&show)
+    );
 
     // A local profile with the same id shadows the installed one.
     fs::create_dir_all(home.join(".config/pantry/profiles")).unwrap();
@@ -655,7 +716,11 @@ fn profile_installed_channel_profile_discovery_and_missing_active() {
 
     // The missing active profile is reported by status and audit, not fatal.
     let status = run(&["status"], &envs);
-    assert!(stdout(&status).contains("missing profile: ghost"), "{}", stdout(&status));
+    assert!(
+        stdout(&status).contains("missing profile: ghost"),
+        "{}",
+        stdout(&status)
+    );
     let audit = run(&["audit"], &envs);
     assert!(audit.status.success(), "{}", stderr(&audit));
     assert!(
@@ -697,7 +762,10 @@ fn profile_active_merge_later_wins_and_host_pin_overrides() {
     let status = run(&["status"], &envs);
     let text = stdout(&status);
     assert!(text.contains("Profile (base, acme)"), "{text}");
-    assert!(text.contains("filezilla 2.0"), "later active profile must win: {text}");
+    assert!(
+        text.contains("filezilla 2.0"),
+        "later active profile must win: {text}"
+    );
     assert!(!text.contains("filezilla 1.0"), "{text}");
 
     // Host [pin] is the most local layer and overrides every profile.
@@ -709,7 +777,10 @@ fn profile_active_merge_later_wins_and_host_pin_overrides() {
     let status = run(&["status"], &envs);
     let text = stdout(&status);
     assert!(text.contains("filezilla 9.9"), "{text}");
-    assert!(text.contains("note: host config overrides profile 'acme' pin filezilla 2.0 → 9.9"), "{text}");
+    assert!(
+        text.contains("note: host config overrides profile 'acme' pin filezilla 2.0 → 9.9"),
+        "{text}"
+    );
 
     // audit checks the pinned versions too and reports the host/profile overlap
     let audit = run(&["audit"], &envs);
