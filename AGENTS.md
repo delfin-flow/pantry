@@ -57,7 +57,7 @@ stay upstream; CI resolves, hashes, audits and signs metadata.
 ## Validation
 
 ```sh
-just check                      # fmt + lint + test; the cargo commands below are the contract
+just check                      # fmt + lint + panic-free + test; cargo commands are the contract
 cargo fmt --all -- --check
 cargo clippy --offline --all-targets -- -D warnings
 cargo test --offline            # 100 unit + 27 CLI contract tests, hermetic/offline
