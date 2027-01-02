@@ -27,7 +27,8 @@ arch-unrestricted repos supported, audit consults the trusted keyring for source
 `Signed-By`, released as tag `v0.3.0`. Vendor-file retirement + `pantry feeds apply` and
 revert commands are recorded in the handoff Result (operator run, no sudo in the session).
 Story 10 opened — architectural drift review against the engineering + methodology
-workspaces, plus the fixes from the status report (`docs/architecture-review.md`).
+workspaces, plus the fixes from the status report (the audit file was removed 2027-01-02;
+its findings live on in decisions 0017–0022 and the 2026-12-19 follow-up).
 2026-12-24: all nine vendor apt sources retired by the operator — all 10 declared feeds
 are pantry-managed and the self-check is clean (`docs/feeds-audit-sample.txt`). Same day,
 packages batch 3: `flameshot` 15.0.0 (x86_64 AppImage) and `tor-browser` 16.0.4 (x86_64 +
@@ -83,9 +84,8 @@ tools (`fastfetch fzf just lazygit nvim rclone rg yazi zellij`) + `deno` install
 and the stale `~/.local/bin` copies deleted; `tor-browser`, `filezilla`, `ventoy`,
 `jsnetmonitor` on Soar (soar v0.15.0, `~/.config/soar/soar.stav`, old `config.toml`
 retired); PATH precedence fixed for zsh (`~/.profile` + promote block at the end of
-`~/.zshrc`). A handoff is open for the installer to become zsh-aware
-(`handoffs/open/2027-01-02-01-flash-installer-zsh-aware.md`). Remaining unmanaged on the
-workstation: FreeFileSync (`/opt/FreeFileSync` + its `/usr/local/bin` symlinks), Processing
+`~/.zshrc`); handoff 2027-01-02-01 (installer zsh-aware) delivered — `install.sh` picks
+`~/.zshrc` for zsh. Remaining unmanaged on the workstation: FreeFileSync (`/opt/FreeFileSync` + its `/usr/local/bin` symlinks), Processing
 (`~/Desktop/Processing`), `~/Desktop/MissionCenter-1.2.0-x86_64.AppImage`, the manual
 `~/.local/bin` tools (`soar pi kubectl uv uvx hover-clock invoice-render md-viewer
 memory-alert to-pdf git-filter-repo`) and `/usr/local/bin/{apfs-fuse,apfsutil}`.
@@ -101,14 +101,23 @@ memory-alert to-pdf git-filter-repo`) and `/usr/local/bin/{apfs-fuse,apfsutil}`.
 | 07 | Feeds: `pantry feeds apply` / `remove` (write path, backed up) | `2026-12-18-07-flash-feeds-apply.md` | done |
 | 08 | Dispatcher: `pantry upgrade` + arm/Pi validation | `2026-12-18-08-flash-dispatcher-upgrade-arm.md` | done |
 | 09 | Feeds batch 2 — declare the free third-party apt sources (google-chrome, sublime-text, vscode, dbeaver, claude-desktop, cloudflared, charm, codelite) + migrate docker; retire vendor source files | `2026-12-19-09-flash-feeds-migration.md` | done |
-| 10 | Architectural drift review + status-report fixes (`HELP_UPGRADE` wiring, README, proposal equivalence, commit grammar, docs/architecture-review.md) | `2026-12-19-10-flash-architectural-drift-review.md` | done |
+| 10 | Architectural drift review + status-report fixes (`HELP_UPGRADE` wiring, README, proposal equivalence, commit grammar) | `2026-12-19-10-flash-architectural-drift-review.md` | done |
+
+2027-01-02: the 2027-01-02 architecture/JigsawFlow review findings (AR-27 – AR-46, TS-01 –
+TS-06) are delivered: JigsawFlow application shape (decision 0017), channel lock over the
+installed repo + repo-vs-repo shadowing (0018), `[audit] paths` recorded (0019), commit
+grammar corrected (0020), one TOML parser + fail-closed JSON reader (0021), profile
+discovery/version/channel checks and library semantics (0022), CI tool deviation (0023),
+hermetic offline tests, installer lifecycle hardening (lock, canonical paths, audit log,
+no remote installer piping), and the docs/authority sync (`docs/plan.md`, README, AGENTS,
+decisions index). Work queue: `handoffs/open/` is empty.
 
 ## Out of scope (deliberate — `docs/plan.md` §8)
 
 building any binary at install time (packaging builds outside the install allowed, decision
 0007) · apt/deb stream · artifact mirroring · custom delta protocol · daemon or
-tray app · Flatpak/Snap/Homebrew/Nix · owning dpkg state · pantry profiles · the `script`
-recipe kind.
+tray app · Flatpak/Snap/Homebrew/Nix · owning dpkg state · the `script` recipe kind
+(pantry profiles shipped under decision 0012 — in scope).
 
 ## Deferred
 
@@ -117,7 +126,8 @@ recipe kind.
   `roadmap/followups/2026-12-19-cli-output.md`. `--verbose` exists for `pantry audit` only;
   `--quiet`/global `--verbose` stay deferred until a real consumer asks.
 - **AR-05 typed error enum** — not planned; trigger to revisit is parser growth. Detail:
-  `docs/architecture-review.md` AR-05. The architecture-review followup is closed otherwise.
+  the 2026-12-19 architecture-review followup (`roadmap/followups/2026-12-19-architecture-review.md`);
+  the original audit file was removed 2027-01-02.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
 - `FreeFileSync` — stale manual install still on the machine: `/opt/FreeFileSync` (14.9,
   root-owned) plus `/usr/local/bin/freefilesync` and `/usr/local/bin/FreeFileSync` symlinks

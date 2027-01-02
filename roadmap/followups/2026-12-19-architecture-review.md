@@ -1,8 +1,9 @@
 # Follow-up — architecture review items (2026-12-19)
 
 - **Status:** closed 2026-12-24 — every finding is delivered except AR-05, which is not
-  planned. The detail and evidence live in `docs/architecture-review.md` (one finding per
-  `AR-NN` entry).
+  planned. The original audit file (`docs/architecture-review.md`) was removed 2027-01-02;
+  the `AR-NN` findings were re-audited in the 2027-01-02 review (local `reviews/`) and the
+  remaining ones folded into decisions 0017–0023.
 - **Trigger:** story 10 architectural drift audit against the engineering + methodology
   workspaces. Fixed in story 10: `HELP_UPGRADE` wiring/clippy clean, README/AGENTS/docs
   refresh, proposal-equivalence decision, std-only decision (0003), commit grammar
@@ -52,8 +53,8 @@
   Failure-path unit tests added; `docs/feeds.md` updated.
 - [x] **AR-04 (Low)** — fixed: upstream soar v0.15.0 fixed `soar info --count` (`3c9a7b3`),
   so `parse_soar_json_count` / `soar_installed_count_json` were deleted and `pantry status`
-  reads `soar info --count` directly (unavailable on failure); `docs/index.md` and the
-  architecture-review note updated.
+  reads `soar info --count` directly (unavailable on failure); `docs/index.md` updated
+  (the architecture-review note was removed 2027-01-02; the finding is recorded here).
 
 ## Not planned
 

@@ -120,6 +120,7 @@ jobs:
       - name: Install musl tools
         run: |
           sudo apt-get update
+          # Build tools are unpinned runner packages — deviation recorded in decisions/0023.
           sudo apt-get install -y musl-tools
 
       - name: Build static binary

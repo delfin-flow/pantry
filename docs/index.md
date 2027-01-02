@@ -2,12 +2,11 @@
 
 | File | What it is |
 |---|---|
-| `plan.md` | **The design / proposal (single source of truth)** — §1–§10 design: three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. §11–§17 product framing: proposition, users, user journeys, P0/P1 requirements, behavioural principles, what pantry is not, success criteria (folded 2026-12-21, decision 0005). No separate `proposal.md` (one authority per layer). Package-format §2/§3 amended by decision 0002. |
+| `plan.md` | **The design / proposal (single source of truth)** — §1–§10 design: three channels, one dispatcher, one repo; architecture; the three tasks; the feed engine; trust model; out of scope; open items. §11–§17 product framing: proposition, users, user journeys, P0/P1 requirements, behavioural principles, what pantry is not, success criteria (folded 2026-12-21, decision 0005). No separate `proposal.md` (one authority per layer). Amended by decisions 0002 (package format), 0012 (profiles), 0013–0016 (shadowing, audit pins, channel locks, libraries as individual packages) and 0019 (`[audit] paths`). |
 | `bake-off.md` | **Why Soar** — the S0.75 bake-off: capability pass/fail, coverage of the tool list, the remaining pantry gaps, the runtime check that has since passed (2026-12-18). |
 | `cli.md` | The CLI contract — streams (stdout result / stderr status), exit codes 0/1/2, `error:`/`hint:` grammar, per-subcommand help, `--dry-run` marker, `--` separator, text rules. |
 | `feeds.md` | Feed registry schema (`feeds/<id>.toml`), trust anchors/key material, committed feeds, `pantry feeds audit` and `apply`/`remove` semantics. |
 | `upgrade.md` | `pantry upgrade` dispatcher — which owner runs which command, `--yes`/`--dry-run`, feeds audit-only rule. |
-| `architecture-review.md` | The 2026-12-19 architectural drift audit against the engineering + methodology workspaces — one finding per entry: severity, evidence, verdict, proposed fix or decision number. |
 | `feeds-audit-sample.txt` | Sample `pantry feeds audit` report from the x86_64 workstation (2026-12-24, after the vendor-file retirement) — `<id>  <state>  <owner file>` lines, all 10 feeds pantry-managed; only `debian.sources` and `mx.sources` unmanaged. |
 | `feeds-apply-sample.txt` | Sample `pantry feeds apply`/`remove` dry-run output from the x86_64 workstation (2026-12-18) — Edge would write two scoped files, Docker unmanaged conflict refused. |
 | `status-sample.txt` | Sample `pantry status` report from the x86_64 workstation (2026-12-18) — Soar missing (shown as not installed), apt upgradable set, feeds stub. |

@@ -24,10 +24,10 @@ stay upstream; CI resolves, hashes, audits and signs metadata.
 | The design / proposal (authoritative, one authority per layer) | `docs/plan.md` |
 | Why Soar (capability + coverage tables) | `docs/bake-off.md` |
 | Docs map | `docs/index.md` |
-| Architecture drift audit + open findings | `docs/architecture-review.md` |
 | What is done / next | `roadmap/ROADMAP.md` |
 | Decisions taken here | `decisions/INDEX.md` |
 | Work queue (handoff notes) | `handoffs/open/` → done moves to `handoffs/done/` |
+| Source layout | `src/contracts/`, `facades/`, `domain/`, `components/`, `commands/`, wired in `registry.rs` + `boot.rs` (decision 0017) |
 
 ## Non-negotiables
 
@@ -52,6 +52,19 @@ stay upstream; CI resolves, hashes, audits and signs metadata.
   Rust binary; CI builds releases for x86_64 and aarch64.
 - **Anything on the real machine that alters files is backed up first** and must be
   revertible; no silent system changes.
+- **Zero third-party crates** (decision 0003): the registry, parsers and facades are std-only.
+
+## Validation
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --offline --all-targets -- -D warnings
+cargo test --offline            # 99 unit + 26 CLI contract tests, hermetic/offline
+```
+
+`tests/cli.rs` builds an isolated fixture (temp HOME/XDG, stub `soar`/`apt`/`dpkg-query`/
+`apt-cache`/`curl` on a constrained PATH, temp feed registry). Never add a test that reads
+the host's `/etc/apt`, `~/.config/pantry`, real tools or the network.
 
 ## Repo conventions
 
@@ -59,6 +72,6 @@ stay upstream; CI resolves, hashes, audits and signs metadata.
   via a later decision, never by editing history.
 - Handoffs: `handoffs/open/YYYY-MM-DD-NN-<model>-<slug>.md` (see the `handoff` instruction);
   complete → `handoffs/done/` + `## Result`.
-- Commits (decision 0004): story deliveries `feat (NN)` / `fix (NN)` with the roadmap
-  story number; non-story changes `fix:`, `style:`, `chore:`, `docs:`; handoff completion
-  `handoff: <slug> done`.
+- Commits (decisions 0004, 0020): story deliveries `feat (NN)` / `fix (NN)` with the roadmap
+  story number; non-story changes `fix:`, `feat:`, `style:`, `chore:`, `docs:`; handoff
+  completion `handoff: <slug> done`.

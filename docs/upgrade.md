@@ -12,7 +12,8 @@ or re-derives package state.
 
 - `--yes` / `-y` passes `-y` to `apt-get upgrade`; without it apt handles its own confirmation
   prompt. Run against the real machine only when you intend the upgrades to happen.
-- `--dry-run` prints the exact delegate commands and the feeds audit without running anything.
+- `--dry-run` prints the exact delegate commands and the feeds audit without running
+  anything and without a network lookup (the self-update plan is pure).
 - Missing owners (`soar` or `apt-get` not installed) are reported as skipped, not failures.
 - A delegate that exits non-zero is reported in the summary and makes `pantry upgrade` exit 1.
 - Enabling a feed stays explicit: `pantry feeds apply <id>` (see `docs/feeds.md`).

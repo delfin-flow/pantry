@@ -1,26 +1,32 @@
 # pantry
 
-One thin dispatcher over the three install channels of the workstation: **Soar** for
-release-assets (static binaries, AppImages, vendor tarballs), **apt** for native packages
-(report only), and **pantry feeds** for third-party apt sources + keys. pantry is a
-reporter and a thin dispatcher — never a resolver. **It never resolves dependency trees**
-(decisions 0011, 0016): apps, tools and individual library packages can each be pinned,
-channel-locked and shadowed; dependency resolution stays with Soar/apt.
+One thin reporter and dispatcher over the three install channels of a Linux
+workstation: **Soar** for release-assets, **apt** for native packages (report only), and
+**pantry feeds** for third-party apt sources + keys. It is never a resolver — no
+dependency trees (decisions 0011, 0016). The repo is also the **channel**: `packages/`
+(soar-format definitions) and `feeds/` (declarative apt sources with pinned key
+fingerprints). Public, BSD-3-Clause.
 
-The repo is also the **channel**: `packages/` (soar-format definitions for tools soarpkgs
-lacks) and `feeds/` (declarative apt source definitions with pinned key fingerprints).
-Artifacts are never committed here — upstream releases and GitHub Releases hold them.
+## Requirements
 
-## Navigation
+- Rust `1.100.1` (pinned in `rust-toolchain.toml`), musl targets for release builds.
+- Zero third-party crates: `Cargo.toml` has no dependencies, `Cargo.lock` contains only
+  `pantry` (decision 0003).
+- `curl` and `sha256sum` for `install.sh`.
 
-| Want to know | Read |
-|---|---|
-| The design (three channels, repo layout, trust model, scope) | [`docs/plan.md`](./docs/plan.md) |
-| Why Soar was adopted (capability + coverage tables) | [`docs/bake-off.md`](./docs/bake-off.md) |
-| What is done / next | [`roadmap/ROADMAP.md`](./roadmap/ROADMAP.md) |
-| Decisions taken here | [`decisions/INDEX.md`](./decisions/INDEX.md) |
-| Docs map | [`docs/index.md`](./docs/index.md) |
-| Agent operating contract | [`AGENTS.md`](./AGENTS.md) |
+## Run dev
+
+```sh
+cargo build                 # debug binary at target/debug/pantry
+cargo run -- status         # read-only report
+cargo test                  # unit + binary contract tests (offline, hermetic)
+cargo fmt --all -- --check  # formatting gate
+cargo clippy --all-targets -- -D warnings
+```
+
+`cargo build --offline` / `cargo test --offline` work from the committed lockfile alone.
+Tests run against an isolated fixture (temp HOME/XDG, stub tools on a constrained PATH, a
+temp feed registry) with no network and no host state.
 
 ## Install
 
@@ -28,39 +34,43 @@ Artifacts are never committed here — upstream releases and GitHub Releases hol
 curl -fsSL https://raw.githubusercontent.com/delfin-flow/pantry/main/install.sh | sh
 ```
 
-Detects the architecture (x86_64 / aarch64), downloads the release asset and its `.sha256`,
-verifies the checksum, installs `~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides) and adds
-the guarded PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`) to the shell's rc
-file (`~/.profile` for bash/sh, `~/.zshrc` for zsh; `PANTRY_PROFILE_FILE` overrides). It
-also checks for `soar` — the dependency pantry delegates release-asset packages to — and
-prints its install command when missing (`--with-soar` installs it). Pin a release with
-`| sh -s -- --version v0.4.1`; remove with `| sh -s -- --uninstall` (deletes the binary and
-pantry's own PATH block from every rc file it may have been written to; Soar's packages and
-block stay). Upgrade by running `pantry upgrade`
-— it checks the latest release and replaces itself alongside the Soar/apt delegation. The
-installer ends with `pantry audit` (what is not managed yet).
-Decisions [`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md) and
-[`0009`](./decisions/0009-installer-owns-path-blocks.md).
+The installer detects the architecture, verifies the release asset's sha256, installs
+`~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides), adds guarded PATH blocks to the login
+shell's rc file (`~/.profile` for bash/sh, `~/.zshrc` for zsh), serializes runs on a state
+lock and logs transitions to `$XDG_STATE_HOME/pantry/install.log`. Pin a release with
+`| sh -s -- --version v0.7.2`; remove with `| sh -s -- --uninstall`. Upgrade with
+`pantry upgrade`. Decisions 0008, 0009.
+
+## Similar tools
+
+- **Soar** (pkgforge) — release-asset package manager; pantry delegates release-assets to it.
+- **topgrade** — multi-updater dispatcher over many package managers and tools.
+- **metapac** — declarative apt/package intent (`sync`), the declarative-package sibling.
+- **apt / dpkg** — the native package channel pantry reports on and delegates upgrades to.
+- **Homebrew** — the cross-platform tap/recipe model the `packages/` channel resembles.
 
 ## Current state
 
-Bootstrapped 2026-12-18 and shipped through `v0.3.6`: the repo is public
-(`delfin-flow/pantry`), BSD-3-Clause, with the signed Soar channel (`packages/` +
-metadata release) and the `feeds/` registry (10 declared third-party apt feeds) live.
-The `pantry` CLI is a single zero-dependency Rust binary: `status` (Soar + apt + feeds
-report), `feeds audit|apply|remove` (scoped `.sources` + keyring, backed up and
-revertible), `upgrade` (delegates to Soar and apt, updates pantry itself, audits feeds
-only) and `audit` (read-only survey of software not managed by any channel, with migration
-commands, request links and `~/.config/pantry/config.toml` ignore/pin/channel entries), `config`
-(`test` / `fresh` / `open` the hand-edited config) and `profile`
-(`list`/`show`/`test`/`apply` shared app-version policies — company profiles, signed by
-the channel that ships them). All nine
-bootstrap stories are done; see the roadmap
-for the work order and the architecture review (`docs/architecture-review.md`) for open
-follow-ups.
+Bootstrapped 2026-12-18 and shipped through `v0.7.2` (`delfin-flow/pantry`, crates.io
+`pantry`). The CLI is a single zero-dependency Rust binary in the JigsawFlow application
+shape (`src/contracts/`, `facades/`, `domain/`, `components/`, `commands/`, wired in
+`registry.rs` + `boot.rs`; decision 0017):
 
-Sibling tooling that is being replaced: `~/Apps/apps.yml` + `~/Apps/apps-manage` (the
-pre-pantry registry/script).
+- `status` — Soar + apt + feeds report, active-profile pin states, PATH self-check.
+- `feeds audit|apply|remove` — scoped `.sources` + keyring, backed up, revertible.
+- `upgrade` — delegates to Soar and apt, audits feeds only, self-updates (or points at `cargo install` when cargo-managed).
+- `audit` — read-only survey of unmanaged software with migration suggestions, request links, `[audit] ignore` / `paths`, `[pin]` and `[channel]` locks.
+- `config test|fresh|open` — hand-edited `~/.config/pantry/config.toml`.
+- `profile list|show|test|apply` — shared app/version policies, channel locks and shadow reporting (decisions 0012–0016, 0018, 0022).
+
+The signed Soar channel (`packages/` + metadata release) and the `feeds/` registry (10 third-party apt feeds) are live; CI builds x86_64 and aarch64 static binaries.
+
+## For contributors
+
+Start with [`AGENTS.md`](./AGENTS.md) (agent contract + navigation), [`docs/plan.md`](./docs/plan.md)
+(the design authority), [`roadmap/ROADMAP.md`](./roadmap/ROADMAP.md) (what is done/next),
+and [`decisions/INDEX.md`](./decisions/INDEX.md) (the decision register). Quality gate:
+`cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 
 ## Licence
 

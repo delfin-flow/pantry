@@ -4,9 +4,10 @@ The house rules pantry follows for its user-facing text (distilled from the CLI-
 conventions research in the text workspace; applied here).
 
 - **stdout is the result, stderr is the status.** Reporters (`status`, `feeds audit`,
-  and the `--dry-run` plans) write their report to stdout. A live mutation (`feeds apply`,
-  `feeds remove`, `upgrade`) writes its progress and completion to stderr. A closed stdout
-  pipe ends the process quietly (no panic/backtrace).
+  `config test`, and the `--dry-run` plans) write their report to stdout. A live mutation
+  (`feeds apply`, `feeds remove`, `config fresh`, `config open` when it creates the file,
+  `upgrade`) writes its progress and completion to stderr. A closed stdout pipe ends the
+  process quietly (no panic/backtrace).
 - **Exit codes:** `0` ok · `1` operation failed · `2` usage error. Never `126`/`127`.
   The `feeds` section of `status` is best-effort: a broken feed registry is reported as
   `definitions: unavailable (…)` but never changes the exit code (feeds is the least-critical
@@ -16,8 +17,10 @@ conventions research in the text workspace; applied here).
   Unknown command → `error: unknown command '<x>'` + `hint: did you mean '<y>'?` (within edit
   distance 2) + `hint: run 'pantry --help' for the commands` + `usage: …`.
 - **Help:** `--help`/`-h` at the root and on every subcommand (`status`, `feeds`, `feeds
-  audit|apply|remove`, `upgrade`, `audit`), accepted in any position before `--`; `--version`/`-V`
-  prints `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
+  audit|apply|remove`, `upgrade`, `audit`, `config`, `profile`), accepted in any position
+  before `--`; the bare word `help` is an alias only in the command/action slot (never a
+  flag, so `pantry profile show help` is the profile id `help`). `--version`/`-V` prints
+  `pantry <version>`; both exit 0, side-effect free, and suppress the self-check line.
 - **Dry-run:** a `--dry-run` run is genuinely side-effect free, starts with
   `pantry <cmd> (dry-run)`, and prints the plan plus the `next:` steps. It never runs apt.
 - **PATH reporting:** `pantry status` shows the binary's directory and the Soar package bin
@@ -46,10 +49,18 @@ conventions research in the text workspace; applied here).
 - **Profiles:** `pantry profile list | show <id> | test <id> | apply <id> [--dry-run]` —
   shared TOML policy files (`[pin]`, `[channel]`, `[channels] soar/feeds`, `[audit] ignore`,
   optional `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
-  (`~/.local/share/soar/packages/*/share/pantry/profiles/` — the channel's signed metadata
-  is the signature). Active selection: host config `[profile] active = [...]`, later
-  entries win; host `[pin]`/`[audit] ignore` win over every profile. Precedence: profile
-  channels (later wins) > other Soar repos (later wins) > `pantry` default channel > apt.
+  (`~/.local/share/soar/packages/*/share/pantry/profiles/` — Soar's default layout; the
+  channel's signed metadata is the signature). Active selection: host config
+  `[profile] active = [...]`, later entries win; host `[pin]`/`[channel]`/`[audit] ignore`
+  win over every profile. Precedence: profile channels (later wins) > other Soar repos
+  (later wins) > `pantry` default channel > apt. A channel lock is an assertion about the
+  installed copy: an installed copy from another repository does not satisfy it and is
+  reported as `shadowed: soar <version> (<repo>) (remove manually: soar remove <pkg>)`;
+  shadow reporting is name-agnostic (library packages follow the same rules).
+  `profile test <id>` checks the required channels and exits 1 when one is missing;
+  `profile apply` exits 1 when a live run leaves manual/unavailable entries or a delegate
+  fails. Duplicate installed profile ids and a local profile shadowing a different
+  installed revision are reported as `conflict:` / `note:` lines.
   `apply` prints a plan and delegates Soar installs (`soar install <pkg>@<version>:<repo>`);
   apt is printed as a manual `sudo apt-get install <pkg>=<version>`. The profile's version
   wins over any other installed copy: a conflicting copy is reported as
@@ -60,21 +71,25 @@ conventions research in the text workspace; applied here).
   `status`, `audit`, `profile show` and `profile apply`.
 - **Config commands:** `pantry config test` validates `~/.config/pantry/config.toml` and
   prints the path + counts; `pantry config fresh [--force]` writes the example config
-  (refuses an existing file unless `--force`, which keeps it as `config.toml.bak`);
-  `pantry config open` opens it in `$VISUAL`/`$EDITOR` (or `xdg-open`, else prints the
-  path), creating the example when missing. A malformed config makes `pantry audit` fail
-  with a hint pointing at `pantry config test` / `fresh`.
+  (refuses an existing file unless `--force`, which keeps the old file at a non-clobbering
+  backup name — `config.toml.bak`, then `.bak.1`, `.bak.2`, …; the write notice goes to
+  stderr); `pantry config open` opens it in `$VISUAL`/`$EDITOR` (or `xdg-open`, else
+  prints the path), creating the example when missing (the create notice goes to stderr).
+  A malformed config makes `pantry audit` fail with a hint pointing at `pantry config
+  test` / `fresh`.
 - **Self-update:** `pantry upgrade` also checks the latest release of `pantry` itself
   (`releases/latest` redirect through `curl`), verifies the asset's sha256 in-process and
-  replaces its own binary atomically; the dry-run reports the available version without
-  downloading it. A binary installed via cargo (under `$CARGO_INSTALL_ROOT/bin`,
+  replaces its own binary atomically; the dry-run is a pure plan and makes no network
+  request. A binary installed via cargo (under `$CARGO_INSTALL_ROOT/bin`,
   `$CARGO_HOME/bin` or `~/.cargo/bin`) is never self-replaced: `upgrade` reports
   `skipped (cargo-managed; run \`cargo install <crate> --locked --force\`)` instead, so
   cargo's `.crates.toml` metadata stays consistent. `install.sh --uninstall` is the removal
   channel.
 - **Interactive:** no prompts, never reads stdin, never blocks. `--yes`/`-y` only affects
   `apt-get upgrade -y`; paid feeds need an explicit `--allow-paid`.
-- **Options:** `--kebab-case`; `--` ends option parsing for every command and action.
+- **Options:** `--kebab-case`; `--` ends option parsing for every command and action;
+  unknown options and extra positionals are usage errors (exit 2) for every command and
+  action. `audit` accepts only `--verbose` (no hidden flags).
 - **Text:** ASCII only, no colour/ANSI, no icons; one record per line; anomalies only
   (anomaly suffix on the line, healthy lines carry none); exact counts
   (`… 124 more (run `apt list --upgradable`)`); no filler or re-assurance lines.

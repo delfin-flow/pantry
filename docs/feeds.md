@@ -176,7 +176,8 @@ vendor-file retirement — all 10 declared feeds pantry-managed; only `debian.so
   fingerprint is reviewed in `feeds/<id>.toml`.
 
 `remove <id> [--dry-run]`: deletes **only** `pantry-<id>.sources` and `pantry-<id>.asc`
-(backing up existing files first, with a manifest and restore command). Other files such as
+(backing up existing files first, with a manifest and restore command). If a later removal
+fails, the files already removed are restored from the backup and the error says so. Other files such as
 `docker.sources` or lookalikes stay untouched. It never claims to uninstall dpkg packages —
 installed packages remain and simply stop receiving updates.
 

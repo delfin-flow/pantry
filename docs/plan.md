@@ -1,7 +1,7 @@
 # Pantry — final design (post-bake-off)
 
-Date: 2026-11-28 · Status: **design settled, repo bootstrapped 2026-12-18 (see `roadmap/ROADMAP.md`); package format in §2–§3 amended by decision 0002; product framing (§11–§17) folded in 2026-12-21 (decision 0005)** · This file and
-`bake-off.md` (the Soar bake-off) live in `docs/`; the pre-pantry tooling (`apps.yml`, `apps-manage`) is still in `~/Apps/`.
+Date: 2026-11-28 · Status: **design settled, repo bootstrapped 2026-12-18 (see `roadmap/ROADMAP.md`); package format in §2–§3 amended by decision 0002; product framing (§11–§17) folded in 2026-12-21 (decision 0005); profiles, shadowing, channel locks and library packages amended by decisions 0012–0016; `[audit] paths` by 0019** · This file and
+`bake-off.md` (the Soar bake-off) live in `docs/`; the pre-pantry tooling (`apps.yml`, `apps-manage`) was removed 2027-01-02.
 
 This is the closed form of the plan. The pre-bake-off build (channel + client + CI of our
 own) is **dropped** — Soar + soarpkgs replace it. What survives is one thin dispatcher and
@@ -155,8 +155,11 @@ design) nor metapac (its PR #234: "apt repos are not yet managed") covers it.
   including rollback (backup/restore, `install@version`, `update --keep`) and
   ownership-aware removal, plus declarative `packages.toml` and profiles. See
   `docs/bake-off.md`.
-- **Pantry profiles → WorkFlows / metapac.** WorkFlows owns *what the machine is*;
-  metapac owns *which apt packages are present*; pantry owns *where a version comes from*.
+- **Pantry profiles → WorkFlows / metapac (superseded by decision 0012, 2026-12-27).**
+  Pantry ships shared app/version profiles (`pantry profile …`, `[profile] active`,
+  channel locks and shadow reporting). WorkFlows still owns machine profiles (*what the
+  machine is*) and metapac *which apt packages are present*; pantry owns *where a version
+  comes from*.
 - **`script` recipe kind → dropped.** Arbitrary shell is not a transactional install.
 - **Our own channel/client/CI → dropped.** The soar-format repo is the channel; Soar is
   the client; `sbuild` in GitHub Actions is the CI.
@@ -180,31 +183,32 @@ per-artifact.
 building any binary at install time (packaging builds outside the install allowed, decision
 0007) · apt/deb stream · artifact mirroring · custom delta protocol ·
 daemon or tray app · brew/nix as install or version source · Flatpak/Snap/Homebrew/Nix ·
-owning dpkg state · pantry profiles · the `script` recipe kind · dependency-tree resolution
+owning dpkg state · the `script` recipe kind · dependency-tree resolution
 (decisions 0011/0016 — individual library packages may be pinned, but pantry never resolves
-dependencies).
+dependencies). Pantry profiles are **in scope** since decision 0012 (§6).
 
 ---
 
 ## 9. Still open
 
 1. ~~**Repo name**~~ — **decided 2026-11-30: `pantry`** (channel repo + the CLI share it).
-2. **Where the ~8 missing package definitions live** — our own soar repo (chosen: yes) vs
-   upstream soarpkgs PRs.
+2. ~~**Where the ~8 missing package definitions live**~~ — **resolved: our own soar repo**
+   (`packages/`, signed metadata release; decision 0001/0002).
 3. ~~**Repo visibility**~~ — **decided 2026-11-30: public, on the `delfin-flow` GitHub org**
    (the arm64 runner is free only on public repos). Local clone at `/development/pantry`
    (all project repos live directly under `/development/`), remote
    `git@github.com:delfin-flow/pantry.git`. Registry entry goes in
    `/development/delfin-flow/projects/README.md` → *GitHub (delfin-flow org, public)* once
    the repo exists; pending, not yet written. The throwaway test does not create it.
-4. **Feed scope** — keep the feed manager for the ~6 apt-only tools (docker, chrome,
-   codelite, claude-desktop, charm, mx), or leave them manual.
+4. ~~**Feed scope**~~ — **resolved: the feed manager is kept** — 10 declared feeds live in
+   `feeds/` (docker, chrome, edge, vscode, sublime-text, dbeaver, claude-desktop,
+   cloudflared, charm, codelite).
 5. ~~**Install layout**~~ — **decided 2026-11-30: Soar's default (`~/.local/share/soar`)**, no
    custom prefix; the four AppImages and the `/opt` trees (FileZilla, FreeFileSync) migrate
    one-by-one. The *verification* runs in a throwaway `/tmp` prefix so the default tree is
    not seeded by the test.
-6. **The Pi** — which OS (Debian 13 arm64 / Raspberry Pi OS arm64) and headless or not;
-   headless means no AppImage/desktop work to prove.
+6. ~~**The Pi**~~ — **decided 2026-12-21 (decision 0006): Debian GNU/Linux 13 trixie on
+   `rasptv`**, validated headless with the aarch64 release binary.
 
 ---
 
@@ -214,7 +218,7 @@ dependencies).
 |---|---|
 | **Soar** (pkgforge) | the package manager — release-assets, adopted |
 | **soarpkgs** | the default repo — adopted; ours fills its gaps |
-| **WorkFlows** | owns profiles / *what the machine is* |
+| **WorkFlows** | owns machine profiles / *what the machine is* (pantry owns app/version profiles, decision 0012) |
 | **metapac** | owns declarative apt package intent (`sync`, never blind `clean`) |
 | **FreshPoint** | owns recovery from drift; pantry emits receipts, not a second backup |
 | **pantry** | the dispatcher + the feed manager + the soar-format repo |
@@ -354,11 +358,11 @@ failure.
 ### Later possibilities, not core requirements
 
 Machine-readable JSON output for status and feed audit · quiet and verbose output modes
-(once a real use case justifies them) · profiles describing desired software sets across
-machines · a graphical interface · broader machine or fleet management. These were
-considered but are not part of the current product promise; adding them prematurely would
-make Pantry harder to explain and maintain. (JSON and quiet/verbose are tracked in
-`roadmap/followups/2026-12-19-cli-output.md`; profiles belong to WorkFlows/metapac per §6.)
+(once a real use case justifies them) · a graphical interface · broader machine or fleet
+management. These were considered but are not part of the current product promise; adding
+them prematurely would make Pantry harder to explain and maintain. (JSON and quiet/verbose
+are tracked in `roadmap/followups/2026-12-19-cli-output.md`; shared app/version profiles
+shipped under decision 0012 and are part of the CLI.)
 
 ## 15. Behavioural principles
 

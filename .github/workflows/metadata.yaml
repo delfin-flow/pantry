@@ -63,6 +63,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
+          # Build tools are unpinned runner packages — deviation recorded in decisions/0023.
           sudo apt-get install -y zstd jq
 
       - name: Download soar binary
@@ -95,6 +96,8 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
+          # Build tools are unpinned runner packages — deviation recorded in decisions/0023.
+          # Build tools are unpinned runner packages — deviation recorded in decisions/0023.
           sudo apt-get install -y zstd jq minisign
 
       - name: Download soar binary
