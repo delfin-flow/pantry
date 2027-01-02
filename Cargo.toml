@@ -5,6 +5,16 @@ edition = "2021"
 description = "Thin reporter and dispatcher over Soar, apt and pantry feeds"
 license = "BSD-3-Clause"
 repository = "https://github.com/delfin-flow/pantry"
+readme = "README.md"
+keywords = ["package-manager", "dispatcher", "linux", "apt", "soar"]
+categories = ["command-line-utilities", "package-management"]
+include = [
+    "/src/**",
+    "/tests/**",
+    "/feeds/*.toml",
+    "/README.md",
+    "/LICENSE",
+]
 
 [[bin]]
 name = "pantry"
