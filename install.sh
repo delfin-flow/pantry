@@ -161,7 +161,6 @@ else
 fi
 echo "installed $BIN_DIR/pantry ($version)"
 
-soar_bin="$HOME/.local/share/soar/bin"
 add_path_block "# soar package bin (pantry setup)" '$HOME/.local/share/soar/bin'
 
 case "$BIN_DIR" in
