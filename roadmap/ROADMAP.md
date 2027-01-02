@@ -72,6 +72,9 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   config overrides profiles and channel overlaps are reported in status/audit/show/apply.
   Decision 0016: libraries may be pinned/channelled/shadowed like apps — the hard boundary is
   no dependency-tree resolution (docs wording updated; no functional change).
+  v0.7.1: `pantry audit` also scans `/usr/local/sbin` (was missed; the workstation's
+  `/usr/local/sbin/crash-screen` now appears as an unmanaged executable — the crash-guard
+  script from the scripting workspace).
 2027-01-02 — workstation migration closed on the real machine: `~/Apps` removed; the nine
 tools (`fastfetch fzf just lazygit nvim rclone rg yazi zellij`) + `deno` installed via Soar
 and the stale `~/.local/bin` copies deleted; `tor-browser`, `filezilla`, `ventoy`,

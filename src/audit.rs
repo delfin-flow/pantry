@@ -463,7 +463,12 @@ fn run(verbose: bool) -> Result<(), String> {
     }
 
     // Executables in the usual bin dirs.
-    let bin_dirs = [home.join(".local/bin"), home.join("bin"), PathBuf::from("/usr/local/bin")];
+    let bin_dirs = [
+        home.join(".local/bin"),
+        home.join("bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/local/sbin"),
+    ];
     for dir in &bin_dirs {
         let Ok(entries) = fs::read_dir(dir) else {
             continue;

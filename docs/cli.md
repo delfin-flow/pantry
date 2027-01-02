@@ -25,7 +25,7 @@ conventions research in the text workspace; applied here).
   off `PATH` (hint: re-run the pantry installer). The PATH blocks themselves are written by
   `install.sh` (decision 0009); pantry never edits `~/.profile`.
 - **Audit:** `pantry audit [--verbose]` — the read-only host survey: software no channel
-  manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables), each
+  manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables in `~/.local/bin`, `~/bin`, `/usr/local/bin`, `/usr/local/sbin`), each
   line a migration command (`available: soar install <pkg>`, honouring `[pin]`) or a request
   link; unmanaged apt sources point at `pantry feeds audit`; flatpak/snap are reported as
   not supported. No network and no root: availability comes from Soar's local index
