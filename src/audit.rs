@@ -11,8 +11,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use crate::profile::Policy;
 use crate::jsonlite::{json_items, json_string_field};
+use crate::profile::Policy;
 
 const REPO: &str = "delfin-flow/pantry";
 
@@ -130,7 +130,9 @@ pub fn name_candidates(raw: &str) -> Vec<String> {
         push(tokens.join(""));
         if tokens.len() == 1 {
             // `filezilla3` → `filezilla` when a version-ish digit suffix is attached
-            let no_digits = trimmed.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+            let no_digits = trimmed
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .to_string();
             if !no_digits.is_empty() && no_digits != trimmed {
                 push(no_digits);
             }
@@ -142,9 +144,9 @@ pub fn name_candidates(raw: &str) -> Vec<String> {
 fn is_noise_token(token: &str) -> bool {
     let token = token.trim_start_matches('v');
     let versionish = !token.is_empty()
-        && token.split('.').all(|part| {
-            !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())
-        });
+        && token
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
     if versionish {
         return true;
     }
@@ -262,7 +264,10 @@ fn first_absolute_token(exec: &str) -> Option<String> {
     None
 }
 
-fn serve_soar_query(cache: &mut HashMap<String, Option<SoarMatch>>, candidate: &str) -> Option<SoarMatch> {
+fn serve_soar_query(
+    cache: &mut HashMap<String, Option<SoarMatch>>,
+    candidate: &str,
+) -> Option<SoarMatch> {
     if let Some(hit) = cache.get(candidate) {
         return hit.clone();
     }
@@ -363,7 +368,11 @@ fn request_url(item: &Item) -> String {
 
 /// The full link (with the detection details in the body), printed under `--verbose`.
 fn request_url_full(item: &Item) -> String {
-    issue_url("package-request.yml", &request_title(item), &request_body(item))
+    issue_url(
+        "package-request.yml",
+        &request_title(item),
+        &request_body(item),
+    )
 }
 
 fn wrong_match_url(item: &Item, matched: &SoarMatch) -> String {
@@ -418,9 +427,8 @@ fn exec_candidate(path: &Path, home: &Path) -> Option<(PathBuf, Option<PathBuf>)
 
 fn run(verbose: bool) -> Result<(), String> {
     let home = home()?;
-    let config = crate::config::load().map_err(|err| {
-        format!("{err}\nhint: run 'pantry config test' or 'pantry config fresh'")
-    })?;
+    let config = crate::config::load()
+        .map_err(|err| format!("{err}\nhint: run 'pantry config test' or 'pantry config fresh'"))?;
     let policy = crate::profile::effective(&config).map_err(|err| {
         format!("{err}\nhint: run 'pantry profile list' or 'pantry profile test <id>'")
     })?;
@@ -432,7 +440,14 @@ fn run(verbose: bool) -> Result<(), String> {
     let mut desktop_candidates: Vec<(PathBuf, String, PathBuf)> = Vec::new();
 
     // AppImages in the usual hand-install places.
-    for rel in ["Desktop", "Downloads", "Apps", "Applications", ".local/bin", "bin"] {
+    for rel in [
+        "Desktop",
+        "Downloads",
+        "Apps",
+        "Applications",
+        ".local/bin",
+        "bin",
+    ] {
         let dir = home.join(rel);
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
@@ -475,7 +490,9 @@ fn run(verbose: bool) -> Result<(), String> {
                 continue;
             };
             let target = PathBuf::from(&command);
-            if !target.exists() || command.starts_with(&home.join(".local/share/soar").display().to_string()) {
+            if !target.exists()
+                || command.starts_with(&home.join(".local/share/soar").display().to_string())
+            {
                 continue;
             }
             owned_paths.push(target.clone());
@@ -721,7 +738,8 @@ fn run(verbose: bool) -> Result<(), String> {
                 } else {
                     format!(" ({})", item.label)
                 };
-                let suggestion = suggestion_for(item, matches[index].as_ref(), &policy, soar_present);
+                let suggestion =
+                    suggestion_for(item, matches[index].as_ref(), &policy, soar_present);
                 if suggestion.is_empty() {
                     println!("  {shown}{label_note}");
                 } else {
@@ -828,7 +846,10 @@ fn suggestion_for(
 
 fn count_flatpak_apps(home: &Path) -> usize {
     let mut count = 0;
-    for dir in [home.join(".local/share/flatpak/app"), PathBuf::from("/var/lib/flatpak/app")] {
+    for dir in [
+        home.join(".local/share/flatpak/app"),
+        PathBuf::from("/var/lib/flatpak/app"),
+    ] {
         if let Ok(entries) = fs::read_dir(dir) {
             count += entries.flatten().filter(|e| e.path().is_dir()).count();
         }
@@ -904,9 +925,18 @@ mod tests {
         let text = r#"{"items":[{"name":"ventoy","family":null,"repo":"pantry","version":"1.1.19"},{"name":"ventoy","repo":"soarpkgs","version":"1.1.19-1"}],"total":2}"#;
         let items = json_items(text).unwrap();
         assert_eq!(items.len(), 2);
-        assert_eq!(json_string_field(&items[0], "name").as_deref(), Some("ventoy"));
-        assert_eq!(json_string_field(&items[0], "repo").as_deref(), Some("pantry"));
-        assert_eq!(json_string_field(&items[1], "version").as_deref(), Some("1.1.19-1"));
+        assert_eq!(
+            json_string_field(&items[0], "name").as_deref(),
+            Some("ventoy")
+        );
+        assert_eq!(
+            json_string_field(&items[0], "repo").as_deref(),
+            Some("pantry")
+        );
+        assert_eq!(
+            json_string_field(&items[1], "version").as_deref(),
+            Some("1.1.19-1")
+        );
 
         let empty = r#"{"items":[],"total":0}"#;
         assert!(json_items(empty).unwrap().is_empty());
@@ -916,7 +946,9 @@ mod tests {
     fn percent_encodes_and_builds_issue_urls() {
         assert_eq!(percent_encode("a b/c?d=e"), "a%20b%2Fc%3Fd%3De");
         let url = issue_url("package-request.yml", "package request: Foo", "App: Foo");
-        assert!(url.starts_with("https://github.com/delfin-flow/pantry/issues/new?template=package-request.yml&title="));
+        assert!(url.starts_with(
+            "https://github.com/delfin-flow/pantry/issues/new?template=package-request.yml&title="
+        ));
         assert!(url.contains("package%20request%3A%20Foo"));
     }
 
@@ -953,7 +985,10 @@ mod tests {
         );
         assert!(suggestion_for(&item, None, &Policy::default(), true)
             .starts_with("no recipe — request it: https://github.com/delfin-flow/pantry/issues/new?template=package-request.yml&title="));
-        assert_eq!(suggestion_for(&item, Some(&matched), &Policy::default(), false), "");
+        assert_eq!(
+            suggestion_for(&item, Some(&matched), &Policy::default(), false),
+            ""
+        );
     }
 
     #[test]
