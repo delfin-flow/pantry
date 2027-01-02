@@ -915,6 +915,47 @@ fn audit_scans_local_sbin_and_configured_paths() {
     assert!(text.contains("~/mytools/extratool"), "{text}");
 }
 
+#[test]
+fn profile_discovery_follows_the_root_soar_reports() {
+    // TS-03: discovery is not a blind hardcoded-path guess — `soar info -j` reports
+    // each installed package's `installed_path`; its parent dir is the packages root.
+    let fx = Fixture::new("profile-reported-root");
+    let pkg_dir = fx.dir.join("custom-soar-root/packages/corp-1.0-abc");
+    let profiles = pkg_dir.join("share/pantry/profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    fs::write(profiles.join("corp.toml"), "[pin]\nfoo = \"1.0\"\n").unwrap();
+    fx.write_tool(
+        "soar",
+        &format!(
+            "case \"$1\" in\n\
+             info)\n\
+               if [ \"$2\" = \"--count\" ]; then echo 0; else\n\
+                 echo '{{\"items\":[{{\"name\":\"corp-pkg\",\"repo\":\"acme\",\"version\":\"1.0\",\"installed_path\":\"{}\"}}]}}'\n\
+               fi ;;\n\
+             query) echo '{{\"items\":[]}}' ;;\n\
+             repo) echo '{{\"items\":[]}}' ;;\n\
+             *) exit 0 ;;\nesac\n",
+            pkg_dir.display()
+        ),
+    );
+
+    let list = fx.run(&["profile", "list"]);
+    assert!(list.status.success(), "{}", stderr(&list));
+    let text = stdout(&list);
+    assert!(text.contains("corp"), "{text}");
+    assert!(text.contains("installed channel profile"), "{text}");
+    assert!(text.contains("custom-soar-root"), "{text}");
+
+    let show = fx.run(&["profile", "show", "corp"]);
+    assert!(show.status.success(), "{}", stderr(&show));
+    assert!(
+        stdout(&show).contains("custom-soar-root"),
+        "{}",
+        stdout(&show)
+    );
+    assert!(stdout(&show).contains("foo = 1.0"), "{}", stdout(&show));
+}
+
 // ---------------------------------------------------------------------------
 // AR-29 / AR-30 / AR-33 / TS-02..TS-04: locale, locks, shadows, precedence, degradation
 // ---------------------------------------------------------------------------

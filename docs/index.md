@@ -21,6 +21,13 @@ the previous version intact, and `soar remove` removing only its own links. Noth
 written outside the prefix; the prefix was removed. (Recorded in `~/Apps/cleaning.md` on the
 workstation.)
 
+Soar install-layout verification (2027-01-02, soar-cli 0.15.0 on the workstation):
+`soar info -j` exposes `installed_path` per item under `~/.local/share/soar/packages/
+<name>-<version>-<hash>/`, and a package's files (`bin/`, `share/`, `.desktop`) sit at the
+package-dir root — confirming that channel-installed profiles are found at
+`<installed_path>/share/pantry/profiles/` and that the packages root can be taken from
+Soar's own output.
+
 Pi validation (2026-12-18, story 08): `rasptv` (Raspberry Pi 4 Model B, `aarch64`, Debian
 GNU/Linux 13 trixie — not Raspberry Pi OS as previously assumed) pulled the repo to
 `/development/pantry` and ran the `pantry-aarch64-linux` v0.2.0 release binary (sha256 OK):

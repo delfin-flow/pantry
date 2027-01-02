@@ -5,9 +5,13 @@
 
 ## Decision
 
-1. **Discovery layout.** Channel-installed profiles are read from Soar's default package
-   root, `~/.local/share/soar/packages/*/share/pantry/profiles/*.toml` (the same default
-   layout AGENTS.md fixes for Soar; pantry supports no custom Soar root). Local profiles in
+1. **Discovery layout.** Channel-installed profiles are read from the package roots Soar
+   itself reports: `soar info -j` exposes each installed package's `installed_path`
+   (`<root>/<pkg>-<version>-<hash>`), and the parent dir is the packages root, so a
+   configured/custom Soar root is followed. When `soar` is unavailable or reports no
+   installed packages, Soar's default root `~/.local/share/soar/packages` is the fallback.
+   A package's `share/` sits at its package-dir root, so profiles live at
+   `<installed_path>/share/pantry/profiles/*.toml`. Local profiles in
    `$XDG_CONFIG_HOME/pantry/profiles` shadow installed ones with the same id.
 2. **Duplicate installed profile ids are reported, never silent.** When two installed
    channel packages provide the same profile id, the first in sorted package order is used

@@ -38,9 +38,45 @@ fn profiles_dir(env: &dyn Environment) -> Option<PathBuf> {
 }
 
 /// Soar's default package root (decision 0022): `~/.local/share/soar/packages`.
-fn soar_packages_dir(env: &dyn Environment) -> Option<PathBuf> {
+fn soar_default_packages_dir(env: &dyn Environment) -> Option<PathBuf> {
     env.home()
         .map(|home| home.join(".local/share/soar/packages"))
+}
+
+/// The package roots Soar reports for its installed packages (`installed_path` of
+/// `soar info -j`, parent dir = the packages root). `Err(reason)` when soar or its
+/// output is unavailable — the caller falls back to the default root.
+fn soar_reported_packages_roots(process: &dyn ProcessRunner) -> Result<Vec<PathBuf>, String> {
+    let text = run_capture(process, "soar", &["info", "-j"])?;
+    let items = json::parse_items(&text)?;
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for item in &items {
+        if let Some(path) = json::optional_string(item, "installed_path") {
+            if path.is_empty() {
+                continue;
+            }
+            if let Some(root) = PathBuf::from(&path).parent().map(Path::to_path_buf) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+    }
+    roots.sort();
+    Ok(roots)
+}
+
+/// Every package root to scan for installed channel profiles: the roots Soar itself
+/// reports for its installed packages (so a configured/custom Soar root is followed),
+/// plus Soar's default root as the fallback when soar reports none or is unavailable.
+fn soar_packages_roots(env: &dyn Environment, process: &dyn ProcessRunner) -> Vec<PathBuf> {
+    let mut roots = soar_reported_packages_roots(process).unwrap_or_default();
+    if let Some(default_root) = soar_default_packages_dir(env) {
+        if !roots.contains(&default_root) {
+            roots.push(default_root);
+        }
+    }
+    roots
 }
 
 fn collect_dir(
@@ -98,10 +134,14 @@ fn collect_dir(
     Ok(())
 }
 
-fn load_all_with(fs: &dyn FileSystem, env: &dyn Environment) -> Result<ProfileSet, String> {
+fn load_all_with(
+    fs: &dyn FileSystem,
+    env: &dyn Environment,
+    process: &dyn ProcessRunner,
+) -> Result<ProfileSet, String> {
     let mut map: BTreeMap<String, Profile> = BTreeMap::new();
     let mut notes: Vec<String> = Vec::new();
-    if let Some(packages) = soar_packages_dir(env) {
+    for packages in soar_packages_roots(env, process) {
         if let Ok(mut dirs) = fs.read_dir(&packages) {
             dirs.sort();
             for dir in dirs.into_iter().filter(|path| fs.is_dir(path)) {
@@ -446,7 +486,8 @@ impl ProfileService for ProfileComponent {
     fn load_all(&self) -> Result<ProfileSet, String> {
         let fs = fs(&self.registry)?;
         let env = env(&self.registry)?;
-        load_all_with(&*fs, &*env)
+        let process = process(&self.registry)?;
+        load_all_with(&*fs, &*env, &*process)
     }
 
     fn local_profiles_dir(&self) -> Option<PathBuf> {
@@ -689,7 +730,8 @@ mod tests {
         let fs = StdFilesystem;
         let mut env = IsoEnv::default();
         env.set("HOME", &home.display().to_string());
-        let set = load_all_with(&fs, &env).unwrap();
+        let process = StubProcess::empty();
+        let set = load_all_with(&fs, &env, &process).unwrap();
         // local shadows the installed copy; installed conflict and version shadowing reported
         assert_eq!(set.profiles.len(), 1);
         assert_eq!(set.profiles[0].pins[0].1, "3.0");
@@ -709,6 +751,72 @@ mod tests {
             set.notes
         );
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn discovery_follows_the_root_soar_reports_for_its_packages() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let home = std::env::temp_dir().join(format!(
+            "pantry-profile-root-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&home);
+        // a custom Soar root, outside the default ~/.local/share/soar/packages
+        let pkg_dir = home.join("custom-soar/packages/corp-1.0-abc");
+        let profiles = pkg_dir.join("share/pantry/profiles");
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::write(profiles.join("corp.toml"), "[pin]\nfoo = \"1.0\"\n").unwrap();
+        let info = format!(
+            r#"{{"items":[{{"name":"corp","repo":"acme","version":"1.0","installed_path":"{}"}}]}}"#,
+            pkg_dir.display()
+        );
+        let fs = StdFilesystem;
+        let mut env = IsoEnv::default();
+        env.set("HOME", &home.display().to_string());
+        let process = StubProcess::with_info(&info);
+        let set = load_all_with(&fs, &env, &process).unwrap();
+        assert_eq!(set.profiles.len(), 1, "{:?}", set.profiles);
+        assert_eq!(set.profiles[0].id, "corp");
+        assert!(set.profiles[0].installed);
+        assert!(set.profiles[0].path.starts_with(&pkg_dir));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Process double that reports no installed packages (default fixture shape).
+    struct StubProcess {
+        soar_info: String,
+    }
+
+    impl StubProcess {
+        fn empty() -> Self {
+            Self {
+                soar_info: r#"{"items":[]}"#.to_string(),
+            }
+        }
+        fn with_info(soar_info: &str) -> Self {
+            Self {
+                soar_info: soar_info.to_string(),
+            }
+        }
+    }
+
+    impl ProcessRunner for StubProcess {
+        fn capture(&self, program: &str, args: &[&str]) -> CaptureOutcome {
+            if program == "soar" && args == ["info", "-j"] {
+                CaptureOutcome::Success(self.soar_info.clone())
+            } else {
+                CaptureOutcome::NotFound
+            }
+        }
+        fn run_inherit(
+            &self,
+            _program: &str,
+            _args: &[&str],
+        ) -> crate::contracts::process::RunOutcome {
+            crate::contracts::process::RunOutcome::NotFound
+        }
     }
 
     /// Isolated environment double for tests (HOME override, no XDG).

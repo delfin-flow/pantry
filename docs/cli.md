@@ -49,8 +49,9 @@ conventions research in the text workspace; applied here).
 - **Profiles:** `pantry profile list | show <id> | test <id> | apply <id> [--dry-run]` —
   shared TOML policy files (`[pin]`, `[channel]`, `[channels] soar/feeds`, `[audit] ignore`,
   optional `version`) discovered in `~/.config/pantry/profiles/` and in channel-installed packages
-  (`~/.local/share/soar/packages/*/share/pantry/profiles/` — Soar's default layout; the
-  channel's signed metadata is the signature). Active selection: host config
+  (`<installed_path>/share/pantry/profiles/` as reported by `soar info -j`; Soar's
+  default `~/.local/share/soar/packages` is the fallback — the channel's signed metadata
+  is the signature). Active selection: host config
   `[profile] active = [...]`, later entries win; host `[pin]`/`[channel]`/`[audit] ignore`
   win over every profile. Precedence: profile channels (later wins) > other Soar repos
   (later wins) > `pantry` default channel > apt. A channel lock is an assertion about the
