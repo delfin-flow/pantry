@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      force:
+        description: Re-upload assets even if the release already exists
+        type: boolean
+        default: false
 
 concurrency:
   group: cli-release-${{ github.ref }}
@@ -24,6 +29,13 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1 # keep in sync with rust-toolchain.toml
+          components: rustfmt, clippy
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Run tests
         run: cargo test --locked --all-targets
@@ -31,10 +43,59 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release
 
+  # --- version-gated release (push to main / tag / manual dispatch) ----------------------
+  # A push to main reads the package version from Cargo.toml and checks whether release
+  # v<version> already exists on GitHub. If it does, build/release are skipped (idempotent);
+  # if it does not, the musl binaries are built and the release v<version> is created.
+  # A manual v<version> tag push still works as a fallback, as does workflow_dispatch
+  # (with `force: true` to re-upload assets onto an existing release).
+  prepare-release:
+    name: Prepare release
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Read the package version
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+          if [ -z "$version" ]; then echo "no package version in Cargo.toml" >&2; exit 1; fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag_version="${GITHUB_REF#refs/tags/v}"
+            if [ "$tag_version" != "$version" ]; then
+              echo "tag v${tag_version} does not match Cargo.toml version ${version}" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version=${version}"
+
+      - name: Check release state
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || 'false' }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          if gh release view "v${version}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            if [ "${FORCE}" = "true" ]; then release=true; else release=false; fi
+          else
+            release=true
+          fi
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+          echo "v${version}: release=${release}"
+
   build:
     name: Build ${{ matrix.target }}
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    if: needs.prepare-release.outputs.release == 'true'
+    needs: [test, prepare-release]
     strategy:
       fail-fast: false
       matrix:
@@ -85,8 +146,8 @@ jobs:
 
   release:
     name: Publish CLI release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: needs.prepare-release.outputs.release == 'true'
+    needs: [prepare-release, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -102,14 +163,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lah /tmp/artifacts
-          TAG="${GITHUB_REF_NAME}"
+          version="${{ needs.prepare-release.outputs.version }}"
+          TAG="v${version}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" /tmp/artifacts/* --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" /tmp/artifacts/* \
               --repo "$GITHUB_REPOSITORY" \
-              --title "pantry $TAG" \
-              --notes "pantry CLI $TAG — static Linux binaries for x86_64 and aarch64."
+              --target "${GITHUB_SHA}" \
+              --title "pantry ${TAG}" \
+              --notes "pantry CLI ${TAG} — static Linux binaries for x86_64 and aarch64."
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets \
             --jq '{url: .url, assets: [.assets[].name]}'
