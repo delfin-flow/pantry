@@ -131,3 +131,5 @@ flash.
 - **Files:** `/development/pantry/Cargo.toml`, `/development/pantry/src/selfupdate.rs`,
   `/development/pantry/docs/cli.md`, `/development/pantry/docs/upgrade.md`; commits `13ff3c4`,
   `56fa949` plus the handoff note commit.
+
+Usage: 1009470 tokens total; $0.035813

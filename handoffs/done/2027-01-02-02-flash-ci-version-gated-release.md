@@ -105,3 +105,5 @@ next main push skips build/release and only runs `test`).
 Files: `/development/pantry/.github/workflows/release.yaml`, formatted sources under
 `/development/pantry/src` and `/development/pantry/tests`. Commits: `05bfada`, `2cc7534`,
 `430c579` (pushed to `main`).
+
+Usage: 340909 tokens total; $0.015325

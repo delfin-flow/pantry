@@ -104,3 +104,5 @@ under `zsh` promoted soar bin to the front ahead of an earlier `.local/bin` prep
 
 Code: `/development/pantry/install.sh`, docs: `/development/pantry/README.md`,
 `/development/pantry/docs/cli.md` (commit `4d9a5f3`).
+
+Usage: 269356 tokens total; $0.015567
