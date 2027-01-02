@@ -75,6 +75,9 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   v0.7.1: `pantry audit` also scans `/usr/local/sbin` (was missed; the workstation's
   `/usr/local/sbin/crash-screen` now appears as an unmanaged executable — the crash-guard
   script from the scripting workspace).
+  v0.7.2: `audit` scans the standard Debian dirs by default (`~/.local/bin`, `~/.local/sbin`,
+  `~/bin`, `/usr/local/bin`, `/usr/local/sbin`) and accepts extra locations via
+  `[audit] paths = ["~/…"]` (home-expanded) in the host config.
 2027-01-02 — workstation migration closed on the real machine: `~/Apps` removed; the nine
 tools (`fastfetch fzf just lazygit nvim rclone rg yazi zellij`) + `deno` installed via Soar
 and the stale `~/.local/bin` copies deleted; `tor-browser`, `filezilla`, `ventoy`,

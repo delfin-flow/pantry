@@ -25,14 +25,14 @@ conventions research in the text workspace; applied here).
   off `PATH` (hint: re-run the pantry installer). The PATH blocks themselves are written by
   `install.sh` (decision 0009); pantry never edits `~/.profile`.
 - **Audit:** `pantry audit [--verbose]` — the read-only host survey: software no channel
-  manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables in `~/.local/bin`, `~/bin`, `/usr/local/bin`, `/usr/local/sbin`), each
+  manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables in the standard Debian dirs — `~/.local/bin`, `~/.local/sbin`, `~/bin`, `/usr/local/bin`, `/usr/local/sbin` — plus any extra dirs from `[audit] paths = [...]`, `~` expanded to `$HOME`), each
   line a migration command (`available: soar install <pkg>`, honouring `[pin]`) or a request
   link; unmanaged apt sources point at `pantry feeds audit`; flatpak/snap are reported as
   not supported. No network and no root: availability comes from Soar's local index
   (`soar query`, skipped with a note when soar is not on PATH), dpkg ownership from
   `dpkg-query`. Hand-edited `~/.config/pantry/config.toml`
   (`$XDG_CONFIG_HOME/pantry/config.toml`) holds `[audit] ignore = [...]` (paths or bare
-  names), `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
+  names), `[audit] paths = [...]` (extra scan dirs), `[pin] <package> = "<version>"` (printed as `soar install <pkg>@<version>` when
   the channel has it, otherwise reported missing) and `[channel] <package> = "<repo>"` (lock
   the package to one Soar repository, or `apt`; a locked Soar repo has no fallback — other
   repos and apt are ignored for that package). `--verbose` adds candidates tried,

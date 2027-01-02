@@ -379,6 +379,43 @@ fn wrong_match_url(item: &Item, matched: &SoarMatch) -> String {
     issue_url("audit-suggestion.yml", &title, &body)
 }
 
+fn appimage_item(path: PathBuf) -> Item {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("appimage");
+    let label = name.strip_suffix(".AppImage").unwrap_or(name).to_string();
+    Item {
+        kind: Kind::AppImage,
+        candidates: name_candidates(&label),
+        path,
+        label,
+    }
+}
+
+/// An unmanaged executable candidate: not `pantry`/`soar` themselves, not a link into the
+/// Soar package tree, executable. Returns the path and its resolved target when it differs.
+fn exec_candidate(path: &Path, home: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    let base = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    if base == "pantry" || base == "soar" {
+        return None;
+    }
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if resolved
+        .to_string_lossy()
+        .starts_with(&home.join(".local/share/soar").display().to_string())
+    {
+        return None;
+    }
+    if !is_executable(&resolved) {
+        return None;
+    }
+    Some((path.to_path_buf(), (resolved != path).then_some(resolved)))
+}
+
 fn run(verbose: bool) -> Result<(), String> {
     let home = home()?;
     let config = crate::config::load().map_err(|err| {
@@ -410,23 +447,7 @@ fn run(verbose: bool) -> Result<(), String> {
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.to_ascii_lowercase().ends_with(".appimage"));
             if is_named || is_appimage(&path) {
-                let label = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("appimage")
-                    .strip_suffix(".AppImage")
-                    .unwrap_or_else(|| {
-                        path.file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("appimage")
-                    })
-                    .to_string();
-                items.push(Item {
-                    kind: Kind::AppImage,
-                    candidates: name_candidates(&label),
-                    path,
-                    label,
-                });
+                items.push(appimage_item(path));
             }
         }
     }
@@ -462,9 +483,10 @@ fn run(verbose: bool) -> Result<(), String> {
         }
     }
 
-    // Executables in the usual bin dirs.
+    // Executables in the standard Debian bin dirs (user-level `~/.local/sbin` included).
     let bin_dirs = [
         home.join(".local/bin"),
+        home.join(".local/sbin"),
         home.join("bin"),
         PathBuf::from("/usr/local/bin"),
         PathBuf::from("/usr/local/sbin"),
@@ -475,28 +497,42 @@ fn run(verbose: bool) -> Result<(), String> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            let base = path
+            if !path.is_file() {
+                continue;
+            }
+            if let Some((candidate, resolved)) = exec_candidate(&path, &home) {
+                exec_candidates.push(candidate);
+                if let Some(resolved) = resolved {
+                    owned_paths.push(resolved);
+                }
+            }
+        }
+    }
+
+    // Extra scan locations from host config `[audit] paths` (~ expands to $HOME).
+    for entry in &config.scan_paths {
+        let Some(dir) = crate::config::expand_home(entry) else {
+            continue;
+        };
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let is_named = path
                 .file_name()
                 .and_then(|n| n.to_str())
-                .unwrap_or_default()
-                .to_string();
-            // the channel tools themselves are not "unmanaged apps"
-            if base == "pantry" || base == "soar" {
-                continue;
-            }
-            let resolved = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            if resolved
-                .to_string_lossy()
-                .starts_with(&home.join(".local/share/soar").display().to_string())
-            {
-                continue;
-            }
-            if !is_executable(&resolved) {
-                continue;
-            }
-            exec_candidates.push(path.clone());
-            if resolved != path {
-                owned_paths.push(resolved);
+                .is_some_and(|n| n.to_ascii_lowercase().ends_with(".appimage"));
+            if is_named || is_appimage(&path) {
+                items.push(appimage_item(path));
+            } else if let Some((candidate, resolved)) = exec_candidate(&path, &home) {
+                exec_candidates.push(candidate);
+                if let Some(resolved) = resolved {
+                    owned_paths.push(resolved);
+                }
             }
         }
     }

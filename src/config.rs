@@ -25,6 +25,8 @@ use std::process::{Command, ExitCode};
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Config {
     pub ignore: Vec<String>,
+    /// Extra directories `pantry audit` scans (home-expanded `~`), appended to the defaults.
+    pub scan_paths: Vec<String>,
     pub pins: Vec<(String, String)>,
     /// Per-package channel locks: package → Soar repository name (or "apt").
     pub channels: Vec<(String, String)>,
@@ -151,12 +153,11 @@ fn parse(text: &str) -> Result<Config, String> {
         let value = value.trim();
         let at = |err: String| format!("line {}: {err}", index + 1);
         match section.as_str() {
-            "audit" => {
-                if key != "ignore" {
-                    return Err(at(format!("unknown key `{key}` in [audit]")));
-                }
-                config.ignore = parse_string_array(value).map_err(at)?;
-            }
+            "audit" => match key {
+                "ignore" => config.ignore = parse_string_array(value).map_err(at)?,
+                "paths" => config.scan_paths = parse_string_array(value).map_err(at)?,
+                other => return Err(at(format!("unknown key `{other}` in [audit]"))),
+            },
             "pin" => {
                 let version = parse_string_value(value).map_err(at)?;
                 if version.is_empty() || key.is_empty() {
@@ -189,6 +190,9 @@ pub const TEMPLATE: &str = "\
 #
 # [audit] ignore  — items `pantry audit` stays quiet about: exact paths (~ expands to
 #                   $HOME) or bare basenames of the file/app.
+# [audit] paths   — extra directories `pantry audit` scans for unmanaged executables /
+#                   AppImages (~ expands to $HOME), appended to the standard Debian dirs
+#                   (~/.local/bin, ~/.local/sbin, ~/bin, /usr/local/bin, /usr/local/sbin).
 # [pin]           — the version you want `pantry audit` to print in a migration command
 #                   (`soar install <package>@<version>`, only when a channel carries it).
 # [channel]        — lock a package to one channel: a Soar repository name, or \"apt\"
@@ -200,6 +204,7 @@ pub const TEMPLATE: &str = "\
 # Example:
 #   [audit]
 #   ignore = [\"~/.local/bin/pi\", \"kubectl\"]
+#   paths = [\"~/opt-tools\"]
 #
 #   [pin]
 #   missioncenter = \"1.2.0\"
@@ -212,6 +217,7 @@ pub const TEMPLATE: &str = "\
 
 [audit]
 ignore = []
+paths = []
 
 [pin]
 
@@ -431,6 +437,17 @@ processing = "4.5.8"
         assert_eq!(pin("missioncenter"), Some("1.2.0"));
         assert_eq!(pin("processing"), Some("4.5.8"));
         assert_eq!(pin("filezilla"), None);
+    }
+
+    #[test]
+    fn parses_audit_scan_paths() {
+        let config = parse("[audit]\npaths = [\"~/opt-tools\", \"/opt/vendor/bin\"]\n").unwrap();
+        assert_eq!(
+            config.scan_paths,
+            vec!["~/opt-tools".to_string(), "/opt/vendor/bin".to_string()]
+        );
+        assert!(config.ignore.is_empty());
+        assert!(parse("[audit]\npaths = \"x\"\n").is_err());
     }
 
     #[test]

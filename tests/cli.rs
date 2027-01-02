@@ -732,3 +732,39 @@ fn profile_active_merge_later_wins_and_host_pin_overrides() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn audit_scans_local_sbin_and_configured_paths() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = temp_dir("audit-sbin-paths");
+    let home = dir.join("home");
+    fs::create_dir_all(home.join(".local/sbin")).unwrap();
+    fs::create_dir_all(home.join("mytools")).unwrap();
+    fs::create_dir_all(home.join(".config/pantry")).unwrap();
+    let sbin_tool = home.join(".local/sbin/sbin-tool");
+    fs::write(&sbin_tool, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&sbin_tool, fs::Permissions::from_mode(0o755)).unwrap();
+    let extra = home.join("mytools/extratool");
+    fs::write(&extra, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&extra, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        home.join(".config/pantry/config.toml"),
+        "[audit]\npaths = [\"~/mytools\"]\n",
+    )
+    .unwrap();
+
+    let home_str = home.to_str().unwrap().to_string();
+    let xdg = home.join(".config").to_str().unwrap().to_string();
+    let envs = [
+        ("HOME", home_str.as_str()),
+        ("PATH", "/usr/bin:/bin"),
+        ("XDG_CONFIG_HOME", xdg.as_str()),
+    ];
+    let out = run(&["audit"], &envs);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("~/.local/sbin/sbin-tool"), "{text}");
+    assert!(text.contains("~/mytools/extratool"), "{text}");
+    let _ = fs::remove_dir_all(&dir);
+}
