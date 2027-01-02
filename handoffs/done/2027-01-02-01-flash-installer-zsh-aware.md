@@ -1,6 +1,6 @@
 # Make install.sh zsh-aware (PATH blocks beyond ~/.profile)
 
-Status: open
+Status: done
 Date: 2027-01-02
 Model: flash
 Agent/Skill: developer
@@ -84,3 +84,23 @@ flash.
 4. Verify: `sh -n install.sh`; temp-HOME install/uninstall runs; block written under
    `~/.zshrc` for a zsh user (override env if user-detection can't be faked), idempotent,
    remove works; note the result here → `handoffs/done/` + `## Result`; commit + push.
+
+## Result
+
+`install.sh` now detects the login shell from `getent passwd` (fallbacks: `$SHELL`, `sh`)
+and writes the guarded PATH blocks (markers unchanged, promote-to-front guard kept) to
+`~/.zshrc` for zsh and `~/.profile` for bash/sh, with a `PANTRY_PROFILE_FILE` override;
+`--uninstall` sweeps `~/.profile`, `~/.bashrc`, `~/.zshrc`, `~/.zprofile`, `~/.zshenv`
+(plus the override) and removes the pantry block from each file found, reporting them. The
+activation hint is now shell-aware. Updated `--help`, `README.md` Install paragraph, and
+the `docs/cli.md` PATH-reporting bullet.
+
+Verified: `sh -n install.sh`; full install in a temp HOME with a fake `getent` returning
+`/usr/bin/zsh` wrote both blocks to `~/.zshrc` and printed the zsh activation hint;
+idempotent rerun left one marker each; `--uninstall` removed the pantry block and kept the
+soar block; bash detection wrote `~/.profile`; `PANTRY_PROFILE_FILE` override worked; the
+uninstall sweep removed blocks from `.profile`, `.bashrc` and `.zshrc`; sourcing the block
+under `zsh` promoted soar bin to the front ahead of an earlier `.local/bin` prepend.
+
+Code: `/development/pantry/install.sh`, docs: `/development/pantry/README.md`,
+`/development/pantry/docs/cli.md` (commit `4d9a5f3`).
