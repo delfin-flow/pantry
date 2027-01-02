@@ -1,6 +1,6 @@
 # Publish pantry to crates.io (`cargo install pantry`) as a fourth install channel
 
-Status: open
+Status: done
 Date: 2027-01-02
 Model: flash
 Agent/Skill: developer
@@ -90,3 +90,44 @@ flash.
 6. Update `README.md`, `roadmap/ROADMAP.md`; verify `cargo test --locked --all-targets`,
    `cargo clippy --all-targets -- -D warnings`, `cargo publish --locked --dry-run`.
 7. Note the result here → `handoffs/done/` + `## Result`; commit + push.
+
+## Result
+
+**Blocked on the crate name — escalated to the owner (handoff stop condition).**
+
+- **Name check:** `GET https://crates.io/api/v1/crates/pantry` → HTTP 200: the `pantry` crate name is
+  already taken (existing crate `pantry` v1.0.2, repository `rhymu8354/Pantry`, 2020; `cargo search`
+  confirms). Per the handoff I did **not** pick another name, did not add the publish job and did not
+  write decision 0017 — all of those depend on the owner's choice.
+- **Options for the owner** (all verified free on crates.io unless noted, with `[[bin]] name = "pantry"`
+  kept so `install.sh` / `selfupdate.rs` are unaffected): `pantry-cli` (404/free), `pantry-tool`
+  (404/free), `pantry-bin` (404/free), `pantry-installer` (404/free); note `pantry-rs` is taken (200).
+  Or skip crates.io entirely and keep the three existing channels.
+- **Name-independent prep landed** (commit `13ff3c4`, `56fa949`):
+  - `Cargo.toml` metadata completed: `readme`, `keywords`, `categories`, plus an `include` list that
+    trims the package to 28 files (`src/**`, `tests/**`, `feeds/*.toml` — all ten embedded via
+    `include_str!` —, `README.md`, `LICENSE`; `packages/`, `keys/`, `handoffs/`, `decisions/`,
+    `docs/`, `backups/`, `reviews/` stay repo-side). `cargo publish --locked --dry-run` packages and
+    verifies cleanly (28 files, 355.0 KiB, 97.6 KiB compressed).
+  - `pantry upgrade` self-replace hazard fixed: `src/selfupdate.rs` has the pure predicate
+    `is_cargo_managed(exe, bin_dirs)` (`$CARGO_INSTALL_ROOT/bin`, `$CARGO_HOME/bin`, `~/.cargo/bin`),
+    unit tests, and `cargo_install_command()` built from `env!("CARGO_PKG_NAME")` so the hint is
+    correct under whichever crate name is chosen. A newer release found from a cargo-managed binary
+    now reports `skipped (cargo-managed; run \`cargo install <crate> --locked --force\`)` instead of
+    overwriting `~/.cargo/bin/pantry` and desyncing `.crates.toml`. Documented in `docs/cli.md` and
+    `docs/upgrade.md`.
+- **Remaining once the owner decides the name:** rename the crate in `Cargo.toml`/`Cargo.lock` (binary
+  name stays `pantry`), add the version-gated, token-guarded `publish` job to
+  `.github/workflows/release.yaml` after `release` (so crates.io publish only runs after the GitHub
+  binaries build+release succeed; crates.io immutability means a failed build after publish is not
+  retryable under the same version; `CARGO_REGISTRY_TOKEN` secret must be set by the owner), write
+  `decisions/0017-crates-io-channel.md` (+ INDEX line: scopes 0007 for the developer-only
+  `cargo install` build channel), and add the channel line to `README.md`/
+  `roadmap/ROADMAP.md`.
+- **Verified locally:** `cargo fmt --all -- --check`, `cargo clippy --offline --all-targets -- -D
+  warnings`, `cargo test --locked --all-targets` (78 unit + 18 integration passed),
+  `cargo publish --locked --dry-run --allow-dirty --offline` is expected to fail offline; the online
+  dry-run packages 28 files and verifies the build.
+- **Files:** `/development/pantry/Cargo.toml`, `/development/pantry/src/selfupdate.rs`,
+  `/development/pantry/docs/cli.md`, `/development/pantry/docs/upgrade.md`; commits `13ff3c4`,
+  `56fa949` plus the handoff note commit.
