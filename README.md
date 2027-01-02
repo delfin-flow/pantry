@@ -17,6 +17,7 @@ fingerprints). Public, BSD-3-Clause.
 ## Run dev
 
 ```sh
+just check                  # the gate: cargo fmt --check + clippy + test (offline)
 cargo build                 # debug binary at target/debug/pantry
 cargo run -- status         # read-only report
 cargo test                  # unit + binary contract tests (offline, hermetic)
