@@ -82,25 +82,17 @@ ensure_block() {
     {
         printf '%s\n' "$marker"
         printf 'case ":$PATH:" in\n'
-        printf '  *":%s:"*) ;;\n' "$dir_expr"
+        printf '  ":%s:"*) ;;\n' "$dir_expr"
         printf '  *) PATH="%s:$PATH" ;;\n' "$dir_expr"
         printf 'esac\n'
     } >> "$profile"
     echo "setup: appended $dir_expr to PATH in $profile"
 }
 
-# Adds a block for `dir` (checked against the current PATH) printing `expr`.
+# Adds the block for `expr` (idempotent via the marker; the block itself promotes the dir
+# to the front of PATH even if it was already present later).
 add_path_block() {
-    marker="$1"
-    dir="$2"
-    expr="$3"
-    case ":$PATH:" in
-        *":$dir:"*)
-            echo "setup: $dir is already on PATH"
-            return 0
-            ;;
-    esac
-    ensure_block "$marker" "$expr"
+    ensure_block "$1" "$2"
 }
 
 if [ "$uninstall" = 1 ]; then
@@ -170,13 +162,13 @@ fi
 echo "installed $BIN_DIR/pantry ($version)"
 
 soar_bin="$HOME/.local/share/soar/bin"
-add_path_block "# soar package bin (pantry setup)" "$soar_bin" '$HOME/.local/share/soar/bin'
+add_path_block "# soar package bin (pantry setup)" '$HOME/.local/share/soar/bin'
 
 case "$BIN_DIR" in
     "$HOME"/*) bin_expr="\$HOME/${BIN_DIR#"$HOME"/}" ;;
     *) bin_expr="$BIN_DIR" ;;
 esac
-add_path_block "# pantry binary directory (pantry setup)" "$BIN_DIR" "$bin_expr"
+add_path_block "# pantry binary directory (pantry setup)" "$bin_expr"
 
 if command -v soar >/dev/null 2>&1; then
     echo "soar: $(soar --version 2>/dev/null | head -1)"
