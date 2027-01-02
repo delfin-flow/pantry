@@ -30,11 +30,13 @@ curl -fsSL https://raw.githubusercontent.com/delfin-flow/pantry/main/install.sh 
 
 Detects the architecture (x86_64 / aarch64), downloads the release asset and its `.sha256`,
 verifies the checksum, installs `~/.local/bin/pantry` (`PANTRY_BIN_DIR` overrides) and adds
-the guarded PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`) to `~/.profile`. It
+the guarded PATH blocks (`~/.local/bin` and `~/.local/share/soar/bin`) to the shell's rc
+file (`~/.profile` for bash/sh, `~/.zshrc` for zsh; `PANTRY_PROFILE_FILE` overrides). It
 also checks for `soar` — the dependency pantry delegates release-asset packages to — and
 prints its install command when missing (`--with-soar` installs it). Pin a release with
 `| sh -s -- --version v0.4.1`; remove with `| sh -s -- --uninstall` (deletes the binary and
-pantry's own PATH block; Soar's packages and block stay). Upgrade by running `pantry upgrade`
+pantry's own PATH block from every rc file it may have been written to; Soar's packages and
+block stay). Upgrade by running `pantry upgrade`
 — it checks the latest release and replaces itself alongside the Soar/apt delegation. The
 installer ends with `pantry audit` (what is not managed yet).
 Decisions [`0008`](./decisions/0008-lifecycle-install-upgrade-uninstall.md) and

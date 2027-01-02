@@ -23,7 +23,8 @@ conventions research in the text workspace; applied here).
 - **PATH reporting:** `pantry status` shows the binary's directory and the Soar package bin
   dir under `Setup`, and the self-check line warns while `~/.local/share/soar/bin` exists
   off `PATH` (hint: re-run the pantry installer). The PATH blocks themselves are written by
-  `install.sh` (decision 0009); pantry never edits `~/.profile`.
+  `install.sh` (decision 0009) into the login shell's rc file (`~/.profile` for bash/sh,
+  `~/.zshrc` for zsh); pantry never edits shell rc files itself.
 - **Audit:** `pantry audit [--verbose]` — the read-only host survey: software no channel
   manages, grouped by kind (AppImages, /opt, desktop entries, unmanaged executables in the standard Debian dirs — `~/.local/bin`, `~/.local/sbin`, `~/bin`, `/usr/local/bin`, `/usr/local/sbin` — plus any extra dirs from `[audit] paths = [...]`, `~` expanded to `$HOME`), each
   line a migration command (`available: soar install <pkg>`, honouring `[pin]`) or a request

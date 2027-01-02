@@ -6,12 +6,13 @@
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 #
 # Installs to ${PANTRY_BIN_DIR:-$HOME/.local/bin}/pantry, checks the release sha256
-# before installing, and adds guarded PATH blocks to ~/.profile for its bin dir and for
+# before installing, and adds guarded PATH blocks to the login shell's rc file (~/.profile
+# for bash/sh, ~/.zshrc for zsh; PANTRY_PROFILE_FILE overrides) for its bin dir and for
 # ~/.local/share/soar/bin (the Soar package bin dir). It also tells you when `soar` — the
 # dependency pantry delegates release-asset packages to — is not on PATH (or installs it
 # with --with-soar).
-# --uninstall removes the binary and pantry's own PATH block; the soar block and
-# ~/.local/share/soar stay (soar is a separate tool).
+# --uninstall removes the binary and pantry's own PATH block from every rc file it may
+# have been written to; the soar block and ~/.local/share/soar stay (soar is a separate tool).
 #
 # Needs: curl, sha256sum. Installs without root; set PANTRY_BIN_DIR for another dir.
 set -eu
@@ -28,8 +29,12 @@ usage: install.sh [--version <vX.Y.Z>] [--uninstall] [--with-soar] [--help]
   --with-soar         also install soar (pantry's release-asset dependency) if missing
   --help              show this text
 
+PATH blocks are written to the login shell's rc file: ~/.profile for bash/sh,
+~/.zshrc (at the end, so it outranks earlier PATH prepends) for zsh.
+
 environment:
   PANTRY_BIN_DIR      install directory (default: $HOME/.local/bin)
+  PANTRY_PROFILE_FILE rc file to write the PATH blocks to (default: shell-derived)
 EOF
 }
 
@@ -65,7 +70,26 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-profile="$HOME/.profile"
+# Login shell name (basename), from the passwd entry, falling back to $SHELL, then sh.
+login_shell=""
+if command -v getent >/dev/null 2>&1; then
+    login_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7 || true)
+fi
+if [ -z "$login_shell" ]; then
+    login_shell="${SHELL:-/bin/sh}"
+fi
+shell_name="${login_shell##*/}"
+[ -n "$shell_name" ] || shell_name=sh
+
+# Target rc file: zsh does not read ~/.profile, and interactive zsh sources ~/.zshrc last
+# (so appending there outranks any earlier PATH prepend). bash/sh keep ~/.profile.
+if [ -n "${PANTRY_PROFILE_FILE:-}" ]; then
+    profile="$PANTRY_PROFILE_FILE"
+elif [ "$shell_name" = "zsh" ]; then
+    profile="$HOME/.zshrc"
+else
+    profile="$HOME/.profile"
+fi
 
 # One guarded, marked block per directory: a POSIX sh `case` that prepends the dir to PATH
 # only when it is not there yet. The marker line is what `--uninstall` greps for.
@@ -103,11 +127,18 @@ if [ "$uninstall" = 1 ]; then
     else
         echo "no binary at $bin"
     fi
-    if [ -f "$profile" ] && grep -q '^# pantry binary directory (pantry setup)$' "$profile"; then
-        sed -i '/^# pantry binary directory (pantry setup)$/,/^esac$/d' "$profile"
-        echo "removed the pantry PATH block from $profile"
-    fi
-    echo "note: the soar package bin block in $profile and ~/.local/share/soar stay"
+    removed_block=0
+    for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc" \
+              "$HOME/.zprofile" "$HOME/.zshenv" ${PANTRY_PROFILE_FILE:+"$PANTRY_PROFILE_FILE"}; do
+        [ -f "$rc" ] || continue
+        if grep -q '^# pantry binary directory (pantry setup)$' "$rc"; then
+            sed -i '/^# pantry binary directory (pantry setup)$/,/^esac$/d' "$rc"
+            echo "removed the pantry PATH block from $rc"
+            removed_block=1
+        fi
+    done
+    [ "$removed_block" = 1 ] || echo "no pantry PATH block found"
+    echo "note: the soar package bin block and ~/.local/share/soar stay"
     exit 0
 fi
 
@@ -180,7 +211,16 @@ else
     echo "      install soar: curl -fsSL https://raw.githubusercontent.com/pkgforge/soar/main/install.sh | sh"
     echo "      or re-run this script with --with-soar"
 fi
-echo "activate now: export PATH=\"$BIN_DIR:\$PATH\" (or open a new login shell)"
+case "$shell_name" in
+    zsh)  echo "activate now: source $profile (or open a new terminal)" ;;
+    bash|sh) echo "activate now: source $profile (or open a new login shell)" ;;
+    *)
+        echo "activate now: export PATH=\"$BIN_DIR:\$PATH\" (or open a new login shell)"
+        ;;
+esac
+if [ -z "${PANTRY_PROFILE_FILE:-}" ] && [ "$shell_name" != zsh ] && [ "$shell_name" != bash ] && [ "$shell_name" != sh ]; then
+    echo "note: $shell_name may not read $profile — add the PATH blocks to its rc file manually"
+fi
 
 echo
 if ! "$BIN_DIR/pantry" audit; then
