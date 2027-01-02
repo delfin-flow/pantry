@@ -72,6 +72,17 @@ executables, unmanaged apt sources; flatpak/snap reported not supported), sugges
   config overrides profiles and channel overlaps are reported in status/audit/show/apply.
   Decision 0016: libraries may be pinned/channelled/shadowed like apps — the hard boundary is
   no dependency-tree resolution (docs wording updated; no functional change).
+2027-01-02 — workstation migration closed on the real machine: `~/Apps` removed; the nine
+tools (`fastfetch fzf just lazygit nvim rclone rg yazi zellij`) + `deno` installed via Soar
+and the stale `~/.local/bin` copies deleted; `tor-browser`, `filezilla`, `ventoy`,
+`jsnetmonitor` on Soar (soar v0.15.0, `~/.config/soar/soar.stav`, old `config.toml`
+retired); PATH precedence fixed for zsh (`~/.profile` + promote block at the end of
+`~/.zshrc`). A handoff is open for the installer to become zsh-aware
+(`handoffs/open/2027-01-02-01-flash-installer-zsh-aware.md`). Remaining unmanaged on the
+workstation: FreeFileSync (`/opt/FreeFileSync` + its `/usr/local/bin` symlinks), Processing
+(`~/Desktop/Processing`), `~/Desktop/MissionCenter-1.2.0-x86_64.AppImage`, the manual
+`~/.local/bin` tools (`soar pi kubectl uv uvx hover-clock invoice-render md-viewer
+memory-alert to-pdf git-filter-repo`) and `/usr/local/bin/{apfs-fuse,apfsutil}`.
 
 | # | Story | Handoff note | Status |
 |---|---|---|---|
@@ -97,28 +108,31 @@ recipe kind.
 
 - **CLI `--json` machine output** for `status`/`feeds audit` — deferred (2026-12-24): no
   consumer exists; it is a new output contract (decision first, inv. 9). Detail:
-  `roadmap/followups/2026-12-19-cli-output.md`. `--quiet`/`--verbose` likewise deferred until a
-  real consumer asks.
+  `roadmap/followups/2026-12-19-cli-output.md`. `--verbose` exists for `pantry audit` only;
+  `--quiet`/global `--verbose` stay deferred until a real consumer asks.
 - **AR-05 typed error enum** — not planned; trigger to revisit is parser growth. Detail:
   `docs/architecture-review.md` AR-05. The architecture-review followup is closed otherwise.
-- Migrating the tools already in soarpkgs (`fzf`, `just`, `lazygit`, `ripgrep`, `yazi`,
-  `zellij`, `rclone`, `nvim`, `fastfetch`) off `~/Apps/apps-manage` — a later note.
 - Refreshing `delfin-flow/projects/README.md` (the org registry) — owner action.
-- `FreeFileSync` stale `/opt` install (`~/Apps/PENDING.md`) — upstream ships only a
-  self-extracting `.run`; the recipe stays `disabled`. Route if taken up: own packaging
-  repo (AppImage rebuild, decision 0007) or pkgforge/builds. `FileZilla` is now covered via
-  the `ivan-hc/FileZilla-appimage` AppImage recipe (pinned `20261220-013431`, FileZilla
-  3.72.1), so its stale `/opt` copy is replaced by `soar install filezilla`.
+- `FreeFileSync` — stale manual install still on the machine: `/opt/FreeFileSync` (14.9,
+  root-owned) plus `/usr/local/bin/freefilesync` and `/usr/local/bin/FreeFileSync` symlinks
+  into it (the audit reports `/opt/FreeFileSync`; the symlinks resolve into it so they are
+  not double-reported). Upstream ships only a self-extracting `.run`; the recipe
+  `packages/freefilesync` stays `disabled` (pinned 14.14). Route if taken up: own AppImage
+  packaging repo (decision 0007) or pkgforge/builds. (`FileZilla` is done: `soar install
+  filezilla` from the wrapper recipe; `/opt/FileZilla3` and its desktop entry removed.)
 - **`missioncenter`** — not pinnable with the current recipe tooling: the stable AppImage
   exists only as a GitLab CI job artifact per release
   (`…/-/jobs/<id>/artifacts/raw/MissionCenter-<ver>-x86_64.AppImage`, plus aarch64); the
   job id is not derivable from the version, GitLab has no stable release-asset URL, and the
   generic package registry carries only `nightly` (rolling → unpinnable). Routes: own
-  mirror/packaging repo (decision 0007) or upstream asking for release assets.
+  mirror/packaging repo (decision 0007) or upstream asking for release assets. The manual
+  AppImage sits at `~/Desktop/MissionCenter-1.2.0-x86_64.AppImage` for now.
 - **`processing`** — recipe drafted (portable zip, x86_64 + aarch64, `update github` on
   `processing/processing4` with `tag = r"processing-\d+-([0-9.]+)"`); blocked at
   `soar recipe resolve` because the zip bundles foreign-arch ELF helpers
   (`Processing/lib/app/resources/modes/java/application/launch4j/bin/ld-armv6hf`, …) and
-  the resolver rejects any installed ELF not built for the target arch. Needs a soar fix
-  (check only executable payload ELFs) or an exclusion mechanism before the recipe can be
-  pinned.
+  the resolver rejects any installed ELF not built for the target arch. The manual install
+  sits at `~/Desktop/Processing`; the recipe is not in the repo. Routes: an upstream soar
+  fix (check only executable payload ELFs) / exclusion mechanism, or own AppImage packaging
+  repo (decision 0007 — the AppImage measurement only checks the bundled loader, payload
+  ELFs are not rejected).
