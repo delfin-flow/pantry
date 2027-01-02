@@ -406,8 +406,8 @@ mod tests {
 
     #[test]
     fn reads_committed_vendor_keys() {
-        let edge = include_str!("../feeds/microsoft-edge.toml");
-        let docker = include_str!("../feeds/docker.toml");
+        let edge = include_str!("../../feeds/microsoft-edge.toml");
+        let docker = include_str!("../../feeds/docker.toml");
         assert!(edge.contains("BC528686B50D79E339D3721CEB3E94ADBE1229CF"));
         assert!(docker.contains("9DC858229FC7DD38854AE2D88D81803C0EBFCD88"));
     }
