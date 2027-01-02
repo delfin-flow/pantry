@@ -5,7 +5,7 @@
 //! computed in-process so the checksum is checked by pantry itself, never by a tool.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const REPO: &str = "delfin-flow/pantry";
@@ -83,6 +83,33 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 /// The release asset for this build's architecture (`pantry-x86_64-linux`, `pantry-aarch64-linux`).
 pub fn asset_name() -> String {
     format!("pantry-{}-linux", std::env::consts::ARCH)
+}
+
+/// The `cargo install` command that owns the binary when it came from crates.io.
+pub fn cargo_install_command() -> String {
+    format!("cargo install {} --locked --force", env!("CARGO_PKG_NAME"))
+}
+
+/// Whether `exe` lives in a cargo install bin dir (`$CARGO_INSTALL_ROOT/bin`,
+/// `$CARGO_HOME/bin` or `~/.cargo/bin`). Pure so it is unit-testable.
+pub fn is_cargo_managed(exe: &Path, bin_dirs: &[PathBuf]) -> bool {
+    exe.parent()
+        .map(|dir| bin_dirs.iter().any(|bin| bin == dir))
+        .unwrap_or(false)
+}
+
+fn cargo_bin_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(root) = std::env::var_os("CARGO_INSTALL_ROOT") {
+        dirs.push(PathBuf::from(root).join("bin"));
+    }
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        dirs.push(PathBuf::from(home).join("bin"));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(PathBuf::from(home).join(".cargo").join("bin"));
+    }
+    dirs
 }
 
 /// Hex-encoded SHA-256 of `data` (std-only; verified in-process against the `.sha256` asset).
@@ -283,6 +310,17 @@ pub fn run(dry_run: bool, say: &dyn Fn(String)) -> SelfOutcome {
         ));
         return SelfOutcome::UpToDate(latest);
     }
+    // A cargo-installed binary is owned by cargo: replacing it with a static release asset
+    // would desync `~/.cargo/.crates.toml`. Point at the cargo command instead.
+    if let Ok(exe) = std::env::current_exe() {
+        if is_cargo_managed(&exe, &cargo_bin_dirs()) {
+            let hint = cargo_install_command();
+            say(format!("  current v{current} · latest {latest}"));
+            say("  installed via cargo — not self-replacing".to_string());
+            say(format!("  update with: {hint}"));
+            return SelfOutcome::Skipped(format!("cargo-managed; run `{hint}`"));
+        }
+    }
     let asset = asset_name();
     let url = format!("https://github.com/{REPO}/releases/download/{latest}/{asset}");
     say(format!("  current v{current} · latest {latest}"));
@@ -351,6 +389,33 @@ mod tests {
         assert!(!is_newer("v0.3.9", "v0.3.9"));
         assert!(!is_newer("v0.3.8", "v0.3.9"));
         assert!(!is_newer("0.3.9", "0.3.9"));
+    }
+
+    #[test]
+    fn detects_cargo_managed_exe_paths() {
+        let dirs = [PathBuf::from("/home/someone/.cargo/bin")];
+        assert!(is_cargo_managed(
+            Path::new("/home/someone/.cargo/bin/pantry"),
+            &dirs
+        ));
+        assert!(!is_cargo_managed(
+            Path::new("/home/someone/.local/bin/pantry"),
+            &dirs
+        ));
+        assert!(!is_cargo_managed(
+            Path::new("/home/someone/.cargo/bin/nested/pantry"),
+            &dirs
+        ));
+        assert!(!is_cargo_managed(Path::new("pantry"), &dirs));
+    }
+
+    #[test]
+    fn cargo_install_hint_names_the_crate() {
+        let cmd = cargo_install_command();
+        assert_eq!(
+            cmd,
+            format!("cargo install {} --locked --force", env!("CARGO_PKG_NAME"))
+        );
     }
 
     #[test]

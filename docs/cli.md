@@ -67,7 +67,11 @@ conventions research in the text workspace; applied here).
 - **Self-update:** `pantry upgrade` also checks the latest release of `pantry` itself
   (`releases/latest` redirect through `curl`), verifies the asset's sha256 in-process and
   replaces its own binary atomically; the dry-run reports the available version without
-  downloading it. `install.sh --uninstall` is the removal channel.
+  downloading it. A binary installed via cargo (under `$CARGO_INSTALL_ROOT/bin`,
+  `$CARGO_HOME/bin` or `~/.cargo/bin`) is never self-replaced: `upgrade` reports
+  `skipped (cargo-managed; run \`cargo install <crate> --locked --force\`)` instead, so
+  cargo's `.crates.toml` metadata stays consistent. `install.sh --uninstall` is the removal
+  channel.
 - **Interactive:** no prompts, never reads stdin, never blocks. `--yes`/`-y` only affects
   `apt-get upgrade -y`; paid feeds need an explicit `--allow-paid`.
 - **Options:** `--kebab-case`; `--` ends option parsing for every command and action.

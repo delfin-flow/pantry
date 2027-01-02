@@ -16,5 +16,9 @@ or re-derives package state.
 - Missing owners (`soar` or `apt-get` not installed) are reported as skipped, not failures.
 - A delegate that exits non-zero is reported in the summary and makes `pantry upgrade` exit 1.
 - Enabling a feed stays explicit: `pantry feeds apply <id>` (see `docs/feeds.md`).
+- `pantry`'s own binary is updated by replacing it with the latest GitHub release asset,
+  except when it was installed with cargo (it lives under `$CARGO_INSTALL_ROOT/bin`,
+  `$CARGO_HOME/bin` or `~/.cargo/bin`): then `upgrade` reports the binary as cargo-managed
+  and prints `cargo install <crate> --locked --force` instead of overwriting it.
 
 Sample dry-run output from the x86_64 workstation: `docs/upgrade-sample.txt`.
